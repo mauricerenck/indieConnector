@@ -3,19 +3,24 @@
 namespace mauricerenck\IndieConnector;
 
 use Kirby\Toolkit\Str;
+use Kirby\Cms\Page;
+
 use Exception;
 
 class PanelHandler
 {
     private IndieConnectorDatabase $indieDb;
     protected OptionHandler $options;
+    protected PostHandler $postHandler;
 
     public function __construct(
         ?OptionHandler $options = null,
+        ?PostHandler $postHandler = null,
         ?IndieConnectorDatabase $indieDatabase = null,
     ) {
         $this->options = $options ?? new OptionHandler();
         $this->indieDb = $indieDatabase ?? new IndieConnectorDatabase();
+        $this->postHandler = $postHandler ?? new PostHandler();
     }
 
     /**
@@ -235,6 +240,182 @@ class PanelHandler
         } catch (Exception $e) {
             return [];
         }
+    }
+
+
+    public function getPostTargetUrlAndStatus($target, $page)
+    {
+
+        if ($target === 'mastodon' && $page->mastodonStatusUrl()->isNotEmpty()) {
+            return ['url' => $page->mastodonStatusUrl()->value(), 'status' => 'success'];
+        }
+
+        if ($target === 'bluesky' && $page->blueskyStatusUrl()->isNotEmpty()) {
+            $bluesky = new Bluesky();
+            $bskUrl = $page->blueskyStatusUrl()->value();
+            $url = (str_starts_with('at://', $bskUrl)) ? $bluesky->getDidFromUrl($bskUrl) : $bskUrl;
+            return ['url' => $url, 'status' => 'success'];
+        }
+
+        return ['url' => null, 'status' => null];
+
+        $outbox = $this->readOutbox($page);
+
+        $posts = array_filter($outbox['posts'], function ($post) use ($target) {
+            return $post['target'] === $target;
+        });
+
+        if (!$posts) {
+            return ['url' => null, 'status' => null];
+        }
+
+        $firstEntry = reset($posts);
+        return ['url' => $firstEntry['url'], 'status' => $firstEntry['status']] ?? ['url' => null, 'status' => null];
+    }
+
+    public function getActiveServices(Page $page)
+    {
+        $servicesConfig = $this->options->get('servicesConfig');
+
+        $services = [];
+        foreach ($servicesConfig as $service => $options) {
+            if ($this->options->get($service . '.enabled', false) === true) {
+                $storedData = $this->postHandler->getScheduledPostData($page, $service);
+
+                $storedDataArray = [];
+                if (is_null($storedData) === false) {
+                    $storedDataArray = $storedData->toArray();
+                }
+
+                $postUrl = $storedDataArray['post_url'] ?? null;
+                $postContent = $storedDataArray['post_content'] ?? null;
+                $postStatus = $storedDataArray['status'] ?? null;
+
+                $newService = [
+                    ...$options,
+                    ...[
+                        'post_url' => $postUrl,
+                        'status' => $postStatus,
+                        'postContent' => $postContent,
+                    ]
+                ];
+
+                if ($this->options->get($service . '.maxLength', 0) > $options['maxTextLength']) {
+                    $newService['maxTextLength'] = $this->options->get($service . '.maxLength', 0);
+                }
+
+                $services[] = $newService;
+            }
+        }
+
+        return $services;
+
+        if (option('mauricerenck.indieConnector.mastodon.enabled', false)) {
+            $postData = $this->getPostTargetUrlAndStatus('mastodon', $page);
+
+            $services[] = [
+                'name' => 'mastodon',
+                'label' => 'Mastodon',
+                'icon' => 'mastodon',
+                'url' => $postData['url'],
+                'status' => $postData['status']
+            ];
+        }
+
+        if (option('mauricerenck.indieConnector.bluesky.enabled', false)) {
+            $postData = $this->getPostTargetUrlAndStatus('bluesky', $page);
+
+            if (!is_null($postData['url'])) {
+                $bluesky = new Bluesky();
+                $url = $bluesky->getUrlFromDid($postData['url']);
+            } else {
+                $url = null;
+            }
+
+            $services[] = [
+                'name' => 'bluesky',
+                'label' => 'Bluesky',
+                'icon' => 'bluesky',
+                'url' => $url,
+                'status' => $postData['status']
+            ];
+        }
+
+        return $services;
+    }
+
+    public function getPostFieldValues(Page $page)
+    {
+
+        $services = $this->getActiveServices($page);
+
+        $textFieldContent = null;
+        $values = [];
+        foreach ($services as $service) {
+            if ($textFieldContent !== $service['postContent']) {
+                $textFieldContent = $service['postContent'];
+                $key = $service['name'] . 'Text';
+                $values[$key] = trim($textFieldContent);
+            }
+        }
+
+        return $values;
+    }
+
+    public function getServiceItems(Page $page)
+    {
+        $serviceItems = [];
+        foreach ($this->getActiveServices($page) as $service) {
+
+            FlowDebug::step('getServiceItems', '$id', 'getServiceItems', 'info', '', [$service]);
+            $item = [
+                'selectable' => $service['status'] !== PostOutgoingStatus::Sent->value,
+                'text' => $service['label'],
+                'value' => $service['name'],
+                'image' => [
+                    'icon' => $service['icon'],
+                    'ratio' => '1/1',
+                    'back' => 'transparent'
+                ]
+            ];
+
+            if ($service['status'] === PostOutgoingStatus::Sent->value) {
+                $item['buttons'] = [['icon' => 'open', 'link' => $service['post_url'], 'target' => '_blank']];
+                $item['info'] = 'Published';
+            }
+
+            $serviceItems[] = $item;
+        }
+
+        return $serviceItems;
+    }
+
+    public function getServicesDialogFields(Page $page)
+    {
+        $services = $this->getActiveServices($page);
+
+        // get the highest max length value from all active services
+        $textMaxLength = max(array_column($services, 'maxTextLength'));
+
+        $fields = [];
+        foreach ($services as $service) {
+            $key = $service['name'] . 'Text';
+            $fields[$key] = [
+                'label' => $service['label'],
+                'type' => 'textarea',
+                'buttons' => false,
+                'size' => 'small',
+                'maxlength' => $textMaxLength,
+                'required' => true,
+            ];
+        }
+
+        $fields['services'] = [
+            'type' => 'icPostStatus',
+            'items' => $this->getServiceItems($page),
+        ];
+
+        return $fields;
     }
 
     private function mentionTypeToJsonType(string $type): string

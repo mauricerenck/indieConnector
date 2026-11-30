@@ -83,6 +83,64 @@ class PostHandler
     }
 
     /**
+     * Creates posts for all configured services
+     *
+     * @param Page $page
+     * @return void
+     */
+    public function sendOrSchedulePost(Page $page, string $service, string $postText): void
+    {
+        FlowDebug::step('posts', '', 'sendOrSchedulePost', 'info', '', [$page,  $service,  $postText]);
+        try {
+
+            // if ($this->preconditionsMet($page) === false) {
+            //     return;
+            // }
+            FlowDebug::step('posts', '', 'sendOrSchedulePost', 'info', 'preconditionsMet');
+            $pageUuid = $page->uuid()->id();
+            $serviceConfigs = $this->options->get('servicesConfig');
+
+            // only send if service is enabled
+            if ($this->options->get($service . '.enabled', false) === false) {
+                return;
+            }
+
+            FlowDebug::step('posts', '', 'sendOrSchedulePost', 'info', 'enabled');
+
+            if ($this->alreadySentToService($pageUuid, $service) === false) {
+                FlowDebug::step('posts', '', 'sendOrSchedulePost', 'info', '!alreadySentToService');
+                // update the outbox
+                $this->outbox->addPost(
+                    pageUuid: $pageUuid,
+                    postService: $service,
+                    postContent: $postText,
+                    postUrl: '',
+                    status: PostOutgoingStatus::Scheduled
+                );
+
+                // still going this route to collect data,
+                // this will include the updated text
+                $postData = $this->collectPostData($page, $service);
+
+                $class = $serviceConfigs[$service]['class'];
+                $serviceClass = new $class();
+                $post = $serviceClass->sendPost(
+                    postText: $postData['postText'],
+                    images: $postData['attachments'],
+                    language: $postData['language'],
+                );
+
+                if ($post !== false) {
+                    $this->addToSentPosts($pageUuid, $post);
+                }
+            }
+        } catch (Exception $e) {
+            FlowDebug::step('posts', '', 'createPosts', 'error', '', $e);
+            return;
+        }
+    }
+
+    /**
      * Collects all the data needed for a specific service to post to
      *
      * @param Page $page
@@ -91,8 +149,8 @@ class PostHandler
      */
     public function collectPostData(Page $page, string $service): array
     {
-
-        $messageBody = $this->getScheduledPostData($page, $service);
+        $scheduledData = $this->getScheduledPostData($page, $service);
+        $messageBody = !is_null($scheduledData) ? $scheduledData->post_content() : null;
 
         $maxLength = $this->options->get($service . '.maxLength', 500);
         $language = $this->getPostLanguage();
@@ -118,7 +176,7 @@ class PostHandler
         ];
     }
 
-    public function getScheduledPostData(Page $page, string $service): ?string
+    public function getScheduledPostData(Page $page, string $service): mixed
     {
         $posts = $this->outbox->getPosts($page->uuid()->id());
         $post = $posts->filterBy('post_service', $service);
@@ -127,7 +185,7 @@ class PostHandler
             return null;
         }
 
-        return $post->post_content();
+        return $post->first();
     }
 
 
@@ -166,29 +224,35 @@ class PostHandler
         FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', '', $service);
         $posts = $this->outbox->getPosts($pageUuid);
         if (!$posts) {
+            FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', 'no posts');
             return false;
         }
 
         if ($posts->count() === 0) {
+            FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', 'no posts');
             return false;
         }
 
         $servicePost = $posts->filterBy('post_service', $service);
 
         if (!$servicePost || $servicePost->count() === 0) {
+            FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', 'no post for service');
             return false;
         }
 
         // check if post is scheduled
-        if ($servicePost->status() == PostOutgoingStatus::Scheduled) {
+        if ($servicePost->status() == PostOutgoingStatus::Scheduled->value) {
+            FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', 'scheduled');
             return false;
         }
 
         // check if post is still pending
-        if ($servicePost->status() == PostOutgoingStatus::Pending) {
+        if ($servicePost->status() == PostOutgoingStatus::Pending->value) {
+            FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', 'pending');
             return false;
         }
 
+        FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', 'already sent');
         return true;
     }
 
@@ -201,17 +265,21 @@ class PostHandler
     public function preconditionsMet(Page $page): bool
     {
         if (!$this->pageHandler->pageFullfillsCriteria($page, 'post')) {
+            FlowDebug::step('posts', '', 'preconditionsMet', 'info', 'pageFullfillsCriteria');
             return false;
         }
 
         if ($this->urlHandler->isLocalUrl($page->url())) {
+            FlowDebug::step('posts', '', 'preconditionsMet', 'info', 'isLocalUrl');
             return false;
         }
 
         if (!$this->pageHandler->pageHasEnabledExternalPosting($page)) {
+            FlowDebug::step('posts', '', 'preconditionsMet', 'info', 'pageHasEnabledExternalPosting');
             return false;
         }
 
+        FlowDebug::step('posts', '', 'preconditionsMet', 'okay', 'okay');
         return true;
     }
 

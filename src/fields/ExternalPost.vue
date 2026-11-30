@@ -1,48 +1,24 @@
 <template>
-    <div>
-        <k-items
-            :items="serviceItems"
-            layout="list"
-            :selecting="true"
-            :selectable="true"
-            :link="true"
-            @select="toggle"
-        />
-    </div>
+    <k-items :items="items" layout="list" :link="false" :selecting="true" :selected="selected" />
+    {{ JSON.stringify(items) }}
 </template>
 
 <script>
 export default {
     props: {
-        serviceItems: Array,
-        value: {
-            type: Array,
-            default: () => [],
-        },
-    },
-    data() {
-        return {
-            selectedServices: [],
-        }
+        items: { type: Array, default: () => [] },
+        value: { type: Array, default: () => [] },
     },
     methods: {
         toggle(item) {
-            const i = this.selectedServices.indexOf(item.value)
-            i === -1 ? this.selectedServices.push(item.value) : this.selectedServices.splice(i, 1)
+            if (item.selectable === false) return
 
-            // 2. Jetzt weiß das Panel, dass sich etwas geändert hat
-            this.$emit('input', this.selectedServices)
-        },
-    },
-    // Externe Änderungen (z. B. Reset) nachziehen
-    watch: {
-        value(changedValue) {
-            this.selectedServices = [...changedValue]
+            const value = this.value.includes(item.value)
+                ? this.value.filter(v => v !== item.value)
+                : [...this.value, item.value]
+
+            // this.$emit('input', value)
         },
     },
 }
 </script>
-
-<style>
-/* optional scoped styles for the component */
-</style>

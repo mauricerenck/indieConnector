@@ -488,6 +488,24 @@ class Outbox
     {
         FlowDebug::step('posts', $pageUuid, 'addPost', 'info', '', $postUrl);
 
+        $existingPost = null;
+        $existingPosts = $this->getPosts($pageUuid);
+        if (is_null($existingPosts) === false) {
+            $existingPost = $existingPosts->filterBy('post_service', $postService)->first();
+        }
+
+        if (is_null($existingPost) === false) {
+            $this->indieDb->update(
+                table: 'posts_sent',
+                values: [
+                    'post_content' => $postContent,
+                    'status' => $status->value,
+                ],
+                where: 'id = :postId',
+                bindings: ['postId' => $existingPost->id]
+            );
+        }
+
         $uuid = $this->createUuid();
         $this->indieDb->insert(
             table: 'posts_sent',

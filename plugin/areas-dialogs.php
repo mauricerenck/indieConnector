@@ -13,36 +13,58 @@ return [
                 return true;
             }
 
-            $externalPostSender = new ExternalPostSender();
-            $fields = $externalPostSender->getServicesDialogFields($page);
-            $defaultText = $externalPostSender->getTextFieldContent($page);
-
+            $panelHandler = new PanelHandler();
+            $fields = $panelHandler->getServicesDialogFields($page);
+            $textValues = $panelHandler->getPostFieldValues($page);
+            $serviceItems = $panelHandler->getServiceItems($page);
             $isDraft = $page->isDraft();
+
+            $fieldValues = [
+                'skipUrl' => $page->icSkipUrl()->toBool(),
+                'services' => $serviceItems,
+                // 'services' => array_column(
+                //     array_filter($serviceItems, fn($i) => $i['selectable'] ?? true),
+                //     'value'
+                // ),
+                ...$textValues,
+            ];
 
             return [
                 'component' => 'k-form-dialog',
                 'props' => [
                     'size' => 'large',
                     'fields' => $fields,
-                    'value' => [
-                        'text' => $defaultText,
-                        'skipUrl' => $page->icSkipUrl()->toBool(),
-                        'savePostText' => $isDraft,
-                    ],
+                    'value' => $fieldValues,
                     'submitButton' => [
                         'icon' => $isDraft ? 'clock' : 'share',
-                        'text' => $isDraft ? 'Send on publish' : 'Publish post',
+                        'text' => $isDraft ? 'Post on publish' : 'Post now',
                         'theme' => $isDraft ? 'green-icon' : 'green'
                     ],
                 ],
             ];
         },
         'submit' => function (string $id) {
-            $text = get('text');
-            $skipUrl = get('skipUrl');
-            $overwriteField = get('overwriteField');
-            $savePostText = get('savePostText');
+            $page = page('page://' . $id);
+
+            if (!$page) {
+                return true;
+            }
+
+            $postHandler = new PostHandler();
+
             $services = get('services');
+            $textFields = [];
+            foreach ($services as $service) {
+                $key = $service['value'] . 'Text';
+                $textFields[$key] = get($key);
+                $text = get($key);
+                $postHandler->sendOrSchedulePost($page, $service['value'], $text);
+            }
+
+
+
+            FlowDebug::step('submit', $id, 'submit', 'info', '', [$textFields, $services]);
+            return true;
 
             $overwriteField = option('mauricerenck.indieConnector.post.textfields', ['description']);
             $overwriteField = (is_array($overwriteField)) ? $overwriteField[0] : $overwriteField;

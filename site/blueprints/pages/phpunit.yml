@@ -2,6 +2,14 @@ options:
     changeSlug: false
     update: true
 
+buttons:
+    icShare: true
+    icWebmentions: true
+    preview: true
+    open: true
+    status: true
+    settings: true
+
 sections:
     phpunit:
         type: fields

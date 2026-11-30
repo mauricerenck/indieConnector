@@ -98,17 +98,6 @@ class IndieConnectorDatabase
         string $uniqueField
     ): bool {
 
-        /*
-       EXAMPLE
-       $this->db->upsert(
-           'items',
-           [
-               'name'    => 'foo',
-               'counter' => 5,
-           ],
-           'name'
-       );
-       */
         try {
             if ($values === []) {
                 throw new InvalidArgumentException(
