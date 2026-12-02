@@ -9,5 +9,12 @@ return  [
             'icon' => 'mastodon',
             'maxTextLength' => 500
         ],
+        'bluesky' => [
+            'class' => mauricerenck\IndieConnector\Mastodon::class,
+            'name' => 'bluesky',
+            'label' => 'Bluesky',
+            'icon' => 'bluesky',
+            'maxTextLength' => 300
+        ],
     ]
 ];

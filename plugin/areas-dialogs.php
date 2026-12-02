@@ -13,19 +13,19 @@ return [
                 return true;
             }
 
+            $isDraft = $page->isDraft();
+
             $panelHandler = new PanelHandler();
             $fields = $panelHandler->getServicesDialogFields($page);
             $textValues = $panelHandler->getPostFieldValues($page);
             $serviceItems = $panelHandler->getServiceItems($page);
-            $isDraft = $page->isDraft();
 
+            $servicesValues = array_column($serviceItems, 'id');
+
+            FlowDebug::step('area', '', 'load', 'info', '$servicesValues', $servicesValues);
             $fieldValues = [
                 'skipUrl' => $page->icSkipUrl()->toBool(),
-                'services' => $serviceItems,
-                // 'services' => array_column(
-                //     array_filter($serviceItems, fn($i) => $i['selectable'] ?? true),
-                //     'value'
-                // ),
+                'services' => array_map(fn($i) => $i, $servicesValues),
                 ...$textValues,
             ];
 
@@ -50,76 +50,31 @@ return [
                 return true;
             }
 
-            $postHandler = new PostHandler();
-
             $services = get('services');
-            $textFields = [];
+            if (is_null($services)) {
+                return false;
+            }
+
+            $postHandler = new PostHandler();
+            $defaultText = get('defaultText', '');
+            $postTexts = [];
             foreach ($services as $service) {
-                $key = $service['value'] . 'Text';
-                $textFields[$key] = get($key);
-                $text = get($key);
-                $postHandler->sendOrSchedulePost($page, $service['value'], $text);
+                $key = $service . 'Text';
+                $postTexts[$service] = get($key);
+
+                if (!is_null($postTexts[$service])) {
+                    $defaultText = $postTexts[$service];
+                }
             }
 
+            foreach ($postTexts as $service => $text) {
+                $postText = (is_null($text) || empty($text)) ? $defaultText : $text;
+                FlowDebug::step('area', '', 'submit', 'info', $service, [$postText]);
 
+                $postHandler->sendOrSchedulePost($page, $service, $postText);
+            }
 
-            FlowDebug::step('submit', $id, 'submit', 'info', '', [$textFields, $services]);
             return true;
-
-            $overwriteField = option('mauricerenck.indieConnector.post.textfields', ['description']);
-            $overwriteField = (is_array($overwriteField)) ? $overwriteField[0] : $overwriteField;
-
-            $page = page('page://' . $id);
-
-            if (!$page) {
-                return true;
-            }
-
-            $isDraft = $page->isDraft();
-
-            if (!is_array($services) && !$isDraft) {
-                return true;
-            }
-
-            try {
-                if ($page->isSkipUrl()->toBool() !== $skipUrl) {
-                    $page = $page->update(['icSkipUrl' => $skipUrl]);
-                }
-
-                if (!$isDraft) {
-                    $postResults = [];
-                    $sender = new Sender();
-
-                    if (in_array('mastodon', $services)) {
-                        $mastodonSender = new Mastodon();
-                        $mastodonPost = $mastodonSender->sendPost($page, $text);
-
-                        if ($mastodonPost !== false) {
-                            $postResults[] = $mastodonPost;
-                        }
-                    }
-
-                    if (in_array('bluesky', $services)) {
-                        $bluesky = new Bluesky();
-                        $blueskyPost = $bluesky->sendPost(page: $page, manualTextMessage: $text);
-
-                        if ($blueskyPost !== false) {
-                            $postResults[] = $blueskyPost;
-                        }
-                    }
-
-                    $sender->updateExternalPosts($postResults, $page);
-                    $sender->updateResponseCollectionUrls($postResults, $page);
-                }
-
-                if ($savePostText == true) {
-                    $page = $page->update([$overwriteField => $text]);
-                }
-
-                return true;
-            } catch (\Exception $e) {
-                return throw new Exception('Failed to send post to Mastodon: ' . $e->getMessage());
-            }
         },
     ],
     'icSendWebmentions/(:any)' => [

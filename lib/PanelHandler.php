@@ -349,11 +349,21 @@ class PanelHandler
 
         $services = $this->getActiveServices($page);
 
-        $textFieldContent = null;
+        // check if there are different texts
+        $valueDiffs = count(array_unique(array_column($services, 'postContent')));
+        FlowDebug::step('PanelHandler', '', 'getServicesDialogFields', 'info', 'valueDiffs', [$valueDiffs, $services]);
+        if ($valueDiffs <= 1) {
+            $serviceText = $services[0]['postContent'] ?? '';
+            $values['defaultText'] = trim($serviceText);
+
+            return $values;
+        }
+
+        $textFieldContent = '';
         $values = [];
         foreach ($services as $service) {
             if ($textFieldContent !== $service['postContent']) {
-                $textFieldContent = $service['postContent'];
+                $textFieldContent = $service['postContent'] ?? '';
                 $key = $service['name'] . 'Text';
                 $values[$key] = trim($textFieldContent);
             }
@@ -369,14 +379,11 @@ class PanelHandler
 
             FlowDebug::step('getServiceItems', '$id', 'getServiceItems', 'info', '', [$service]);
             $item = [
-                'selectable' => $service['status'] !== PostOutgoingStatus::Sent->value,
-                'text' => $service['label'],
+                'id' => $service['name'],
                 'value' => $service['name'],
-                'image' => [
-                    'icon' => $service['icon'],
-                    'ratio' => '1/1',
-                    'back' => 'transparent'
-                ]
+                'disabled' => $service['status'] === PostOutgoingStatus::Sent->value,
+                'text' => $service['label'],
+                'icon' => $service['icon'],
             ];
 
             if ($service['status'] === PostOutgoingStatus::Sent->value) {
@@ -397,17 +404,31 @@ class PanelHandler
         // get the highest max length value from all active services
         $textMaxLength = max(array_column($services, 'maxTextLength'));
 
+        // check if there are different texts
+        $valueDiffs = count(array_unique(array_column($services, 'postContent')));
+
         $fields = [];
-        foreach ($services as $service) {
-            $key = $service['name'] . 'Text';
-            $fields[$key] = [
-                'label' => $service['label'],
+        if ($valueDiffs <= 1) {
+            $fields['defaultText'] = [
+                'label' => 'Post text',
                 'type' => 'textarea',
                 'buttons' => false,
                 'size' => 'small',
                 'maxlength' => $textMaxLength,
                 'required' => true,
             ];
+        } else {
+            foreach ($services as $service) {
+                $key = $service['name'] . 'Text';
+                $fields[$key] = [
+                    'label' => $service['label'],
+                    'type' => 'textarea',
+                    'buttons' => false,
+                    'size' => 'small',
+                    'maxlength' => $textMaxLength,
+                    'required' => true,
+                ];
+            }
         }
 
         $fields['services'] = [

@@ -76,7 +76,7 @@ class Mastodon
             ]);
 
             $result = $response->json();
-            FlowDebug::step('mastodon', '', 'result', '$result');
+            FlowDebug::step('mastodon', '', 'result', 'info', '$result', $result);
 
             $url = $result['url'] ?? null;
             $id = $result['id'] ?? null;

@@ -54,17 +54,21 @@ class PageHandler
      * @param $type string webmention or post - default 'webmention'
      * @return bool
      */
-    public function pageFullfillsCriteria(Page $page, ?string $type = 'webmention'): bool
+    public function pageFullfillsCriteria(Page $page, ?string $type = 'webmention', ?bool $ignoreStatus = false): bool
     {
-        if (!$this->pageHasNeededStatus($page)) {
-            return false;
-        }
-
         if ($this->templateIsBlocked($page->intendedTemplate()->name(), $type)) {
             return false;
         }
 
         if (!$this->templateIsAllowed($page->intendedTemplate()->name(), $type)) {
+            return false;
+        }
+
+        if ($ignoreStatus === true) {
+            return true;
+        }
+
+        if (!$this->pageHasNeededStatus($page)) {
             return false;
         }
 

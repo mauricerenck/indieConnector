@@ -486,7 +486,7 @@ class Outbox
      */
     public function addPost(string $pageUuid, string $postContent, string $postUrl, string $postService, PostOutgoingStatus $status): void
     {
-        FlowDebug::step('posts', $pageUuid, 'addPost', 'info', '', $postUrl);
+        FlowDebug::step('outbox', $pageUuid, 'addPost', 'info', '', $postUrl);
 
         $existingPost = null;
         $existingPosts = $this->getPosts($pageUuid);
@@ -494,16 +494,21 @@ class Outbox
             $existingPost = $existingPosts->filterBy('post_service', $postService)->first();
         }
 
+        FlowDebug::step('outbox', $pageUuid, 'addPost', 'info', '$existingPost', $existingPost);
+
         if (is_null($existingPost) === false) {
             $this->indieDb->update(
                 table: 'posts_sent',
                 values: [
                     'post_content' => $postContent,
+                    'post_url' => $postUrl,
                     'status' => $status->value,
                 ],
                 where: 'id = :postId',
                 bindings: ['postId' => $existingPost->id]
             );
+
+            return;
         }
 
         $uuid = $this->createUuid();
@@ -525,9 +530,9 @@ class Outbox
      * Gets all posts of a page
      *
      * @param string $pageUuid the uuid->id() of the page
-     * @return mixed
+     * @return ?Collection
      */
-    public function getPosts(string $pageUuid): mixed
+    public function getPosts(string $pageUuid): ?Collection
     {
         try {
             FlowDebug::step('posts', $pageUuid, 'getPosts', 'info');

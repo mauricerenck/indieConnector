@@ -93,10 +93,10 @@ class PostHandler
         FlowDebug::step('posts', '', 'sendOrSchedulePost', 'info', '', [$page,  $service,  $postText]);
         try {
 
-            // if ($this->preconditionsMet($page) === false) {
-            //     return;
-            // }
-            FlowDebug::step('posts', '', 'sendOrSchedulePost', 'info', 'preconditionsMet');
+            if ($this->preconditionsMet(page: $page, ignoreStatus: true) === false) {
+                return;
+            }
+
             $pageUuid = $page->uuid()->id();
             $serviceConfigs = $this->options->get('servicesConfig');
 
@@ -105,10 +105,7 @@ class PostHandler
                 return;
             }
 
-            FlowDebug::step('posts', '', 'sendOrSchedulePost', 'info', 'enabled');
-
             if ($this->alreadySentToService($pageUuid, $service) === false) {
-                FlowDebug::step('posts', '', 'sendOrSchedulePost', 'info', '!alreadySentToService');
                 // update the outbox
                 $this->outbox->addPost(
                     pageUuid: $pageUuid,
@@ -117,6 +114,15 @@ class PostHandler
                     postUrl: '',
                     status: PostOutgoingStatus::Scheduled
                 );
+
+                // if the page is a draft, we will not send immediately and stop here
+                // the page status changed hook will fire later on
+                if ($page->status() == 'draft') {
+                    return;
+                }
+
+
+                // the page is already published, we can send the post right away
 
                 // still going this route to collect data,
                 // this will include the updated text
@@ -221,8 +227,9 @@ class PostHandler
      */
     public function alreadySentToService(string $pageUuid, string $service): bool
     {
-        FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', '', $service);
+
         $posts = $this->outbox->getPosts($pageUuid);
+
         if (!$posts) {
             FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', 'no posts');
             return false;
@@ -233,8 +240,8 @@ class PostHandler
             return false;
         }
 
-        $servicePost = $posts->filterBy('post_service', $service);
-
+        $servicePost = $posts->filterBy('post_service', $service)->first();
+        FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', '$servicePost', $servicePost);
         if (!$servicePost || $servicePost->count() === 0) {
             FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', 'no post for service');
             return false;
@@ -262,9 +269,9 @@ class PostHandler
      * @param Page $page
      * @return bool
      */
-    public function preconditionsMet(Page $page): bool
+    public function preconditionsMet(Page $page, ?bool $ignoreStatus = false): bool
     {
-        if (!$this->pageHandler->pageFullfillsCriteria($page, 'post')) {
+        if (!$this->pageHandler->pageFullfillsCriteria($page, 'post', $ignoreStatus)) {
             FlowDebug::step('posts', '', 'preconditionsMet', 'info', 'pageFullfillsCriteria');
             return false;
         }
