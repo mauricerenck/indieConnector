@@ -1,6 +1,7 @@
 <?php
 
 return  [
+    'sqlitePath' => kirby()->root('site') . '/.sqlite/',
     'servicesConfig' => [
         'mastodon' => [
             'class' => mauricerenck\IndieConnector\Mastodon::class,

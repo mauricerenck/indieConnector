@@ -102,12 +102,12 @@ class UrlHandler
         $host = Url::stripPath($url);
 
         $dbSources = $this->indieDb->select(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             fields: ['url', 'direction', 'created_at'],
             where: 'url LIKE "' . $host . '%" AND direction = "incoming"'
         );
 
-        $dbSourceUrls = array_column($dbSources->toArray(), 'url');
+        $dbSourceUrls = $dbSources !== false ? array_column($dbSources->toArray(), 'url') : [];
         $blockedSources = array_merge($this->blockedSources, $dbSourceUrls);
 
         $blockedSourceUrl = in_array($url, $blockedSources);
@@ -121,7 +121,7 @@ class UrlHandler
         $host = Url::stripPath($url);
 
         $dbTargets = $this->indieDb->select(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             fields: ['url', 'direction', 'created_at'],
             where: 'url LIKE "' . $host . '%" AND direction = "outgoing"'
         );
@@ -148,7 +148,7 @@ class UrlHandler
         $url = $hostOnly ? Url::base($url) : $url;
 
         $dbResult = $this->indieDb->insert(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             values: ['url' => $url, 'direction' => $direction],
             ignoreDuplicates: true
         );
@@ -169,7 +169,7 @@ class UrlHandler
         $url = $hostOnly ? Url::base($url) : $url;
 
         $dbResult = $this->indieDb->delete(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             where: ['url' => $url, 'direction' => $direction]
         );
 

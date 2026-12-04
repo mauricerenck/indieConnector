@@ -38,7 +38,7 @@ final class WebmentionSenderTest extends TestCase
         self::$db = new IndieConnectorDatabase(options: self::$defaultOptions);
 
         self::$db->query(
-            'CREATE TABLE blocked_urls (
+            'CREATE TABLE webmentions_blocked_urls (
                     url TEXT NOT NULL,
                     direction TEXT NOT NULL,
                     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -58,7 +58,7 @@ final class WebmentionSenderTest extends TestCase
     {
         parent::setUp();
         $this->indieDb = self::$db;
-        $this->indieDb->truncate(table: 'blocked_urls');
+        $this->indieDb->truncate(table: 'webmentions_blocked_urls');
 
         // TODO mention client mock
         $this->urlHandlerMock = $this->createMock(\mauricerenck\IndieConnector\UrlHandler::class);

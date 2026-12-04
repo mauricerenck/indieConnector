@@ -33,7 +33,7 @@ final class UrlHandlerTest extends TestCase
         self::$db = new IndieConnectorDatabase(options: self::$defaultOptions);
 
         self::$db->query(
-            'CREATE TABLE blocked_urls (
+            'CREATE TABLE webmentions_blocked_urls (
                 url TEXT NOT NULL,
                 direction TEXT NOT NULL,
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -53,7 +53,7 @@ final class UrlHandlerTest extends TestCase
     {
         parent::setUp();
         $this->indieDb = self::$db;
-        $this->indieDb->truncate(table: 'blocked_urls');
+        $this->indieDb->truncate(table: 'webmentions_blocked_urls');
 
         $this->urlHandler = new UrlHandler(['localhost', '127.0.0.1'], ['https://blocked-source-1.tld/my-spam-page', 'https://blocked-source-2.tld'], ['https://blocked-target-1.tld/my-spam-page', 'https://blocked-target-2.tld'], $this->indieDb);
     }
@@ -101,7 +101,7 @@ final class UrlHandlerTest extends TestCase
     public function testIsBlockedSourceHostDatabase()
     {
         $this->indieDb->insert(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             values: [
                 'url' => 'https://blocked-source-3.tld',
                 'direction' => 'incoming',
@@ -119,7 +119,7 @@ final class UrlHandlerTest extends TestCase
     public function testIsBlockedSourceUrlDatabase()
     {
         $this->indieDb->insert(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             values: [
                 'url' => 'https://blocked-source-3.tld/my-spam-page',
                 'direction' => 'incoming',
@@ -137,7 +137,7 @@ final class UrlHandlerTest extends TestCase
     public function testIsNotBlockedSourceUrlDatabase()
     {
         $this->indieDb->insert(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             values: [
                 'url' => 'https://blocked-source.tld/my-other-page',
                 'direction' => 'incoming',
@@ -155,7 +155,7 @@ final class UrlHandlerTest extends TestCase
     public function testIsNotBlockedSourceHostDatabase()
     {
         $this->indieDb->insert(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             values: [
                 'url' => 'https://blocked-source.tld',
                 'direction' => 'incoming',
@@ -209,7 +209,7 @@ final class UrlHandlerTest extends TestCase
     public function testIsBlockedTargetHostDatabase()
     {
         $this->indieDb->insert(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             values: [
                 'url' => 'https://blocked-target.tld',
                 'direction' => 'outgoing',
@@ -227,7 +227,7 @@ final class UrlHandlerTest extends TestCase
     public function testIsBlockedTargetUrlDatabase()
     {
         $this->indieDb->insert(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             values: [
                 'url' => 'https://blocked-target.tld/my-spam-page',
                 'direction' => 'outgoing',
@@ -245,7 +245,7 @@ final class UrlHandlerTest extends TestCase
     public function testIsNotBlockedTargetUrlDatabase()
     {
         $this->indieDb->insert(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             values: [
                 'url' => 'https://blocked-target.tld/my-other-page',
                 'direction' => 'outgoing',
@@ -263,7 +263,7 @@ final class UrlHandlerTest extends TestCase
     public function testIsNotBlockedTargetHostDatabase()
     {
         $this->indieDb->insert(
-            table: 'blocked_urls',
+            table: 'webmentions_blocked_urls',
             values: [
                 'url' => 'https://blocked-target.tld',
                 'direction' => 'outgoing',
@@ -322,7 +322,7 @@ final class UrlHandlerTest extends TestCase
         $result = $this->urlHandler->blockUrl('https://external-host.tld/de/my-page', 'incoming', true);
         $this->assertTrue($result);
 
-        $results = $this->indieDb->select(table: 'blocked_urls', fields: ['*']);
+        $results = $this->indieDb->select(table: 'webmentions_blocked_urls', fields: ['*']);
         $this->assertSame(1, $results->count());
         $this->assertContains('https://external-host.tld', $results->first()->toArray());
         $this->assertContains('incoming', $results->first()->toArray());
@@ -336,7 +336,7 @@ final class UrlHandlerTest extends TestCase
         $result = $this->urlHandler->blockUrl('https://external-host.tld/de/my-page', 'incoming', false);
         $this->assertTrue($result);
 
-        $results = $this->indieDb->select(table: 'blocked_urls', fields: ['*']);
+        $results = $this->indieDb->select(table: 'webmentions_blocked_urls', fields: ['*']);
         $this->assertSame(1, $results->count());
         $this->assertContains('https://external-host.tld/de/my-page', $results->first()->toArray());
         $this->assertContains('incoming', $results->first()->toArray());
@@ -350,7 +350,7 @@ final class UrlHandlerTest extends TestCase
         $result = $this->urlHandler->blockUrl('https://external-host.tld/de/my-page', 'outgoing', false);
         $this->assertTrue($result);
 
-        $results = $this->indieDb->select(table: 'blocked_urls', fields: ['*']);
+        $results = $this->indieDb->select(table: 'webmentions_blocked_urls', fields: ['*']);
         $this->assertSame(1, $results->count());
         $this->assertContains('https://external-host.tld/de/my-page', $results->first()->toArray());
         $this->assertContains('outgoing', $results->first()->toArray());
