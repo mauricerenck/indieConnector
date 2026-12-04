@@ -57,21 +57,26 @@ class PageHandler
     public function pageFullfillsCriteria(Page $page, ?string $type = 'webmention', ?bool $ignoreStatus = false): bool
     {
         if ($this->templateIsBlocked($page->intendedTemplate()->name(), $type)) {
+            FlowDebug::step('PageHandler', '', 'pageFullfillsCriteria', 'info', 'template blocked');
             return false;
         }
 
         if (!$this->templateIsAllowed($page->intendedTemplate()->name(), $type)) {
+            FlowDebug::step('PageHandler', '', 'pageFullfillsCriteria', 'info', 'template not allowed');
             return false;
         }
 
         if ($ignoreStatus === true) {
+            FlowDebug::step('PageHandler', '', 'pageFullfillsCriteria', 'ok', 'status ignored');
             return true;
         }
 
         if (!$this->pageHasNeededStatus($page)) {
+            FlowDebug::step('PageHandler', '', 'pageFullfillsCriteria', 'ok', 'invalid page status');
             return false;
         }
 
+        FlowDebug::step('PageHandler', '', 'pageFullfillsCriteria', 'ok', 'okay');
         return true;
     }
 
@@ -86,7 +91,7 @@ class PageHandler
     {
         $opt_blockedTemplates = $type === 'post'
             ? $this->options->get('post.blockedTemplates', [])
-            : $this->options->get('webmentions.send.blockedTemplates', []);
+            : $this->options->get('webmentions.blockedTemplates', []);
 
         return in_array($template, $opt_blockedTemplates);
     }
@@ -102,7 +107,12 @@ class PageHandler
     {
         $opt_allowedTemplates = $type === 'post'
             ? $this->options->get('post.allowedTemplates', [])
-            : $this->options->get('webmentions.send.allowedTemplates', []);
+            : $this->options->get('webmentions.allowedTemplates', []);
+
+        // if now allowed template configured, every template is valid
+        if (count($opt_allowedTemplates) === 0) {
+            return true;
+        }
 
         return in_array($template, $opt_allowedTemplates);
     }

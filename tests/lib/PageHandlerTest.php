@@ -34,7 +34,7 @@ final class PageHandlerTest extends TestCase
     #[AllowMockObjectsWithoutExpectations]
     public function testTemplateIsBlocked_WebmentionIsBlocked()
     {
-        $this->optionHandler->set('send.blockedTemplates', ['template1', 'template2']);
+        $this->optionHandler->set('webmentions.blockedTemplates', ['template1', 'template2']);
         $this->assertTrue($this->pageHandler->templateIsBlocked('template1'));
     }
 
@@ -43,7 +43,7 @@ final class PageHandlerTest extends TestCase
     #[AllowMockObjectsWithoutExpectations]
     public function testTemplateIsBlocked_WebmentionIsNotBlocked()
     {
-        $this->optionHandler->set('send.blockedTemplates', ['template1']);
+        $this->optionHandler->set('webmentions.blockedTemplates', ['template1']);
         $this->assertFalse($this->pageHandler->templateIsBlocked('template_not_blocked'));
     }
 
@@ -79,7 +79,7 @@ final class PageHandlerTest extends TestCase
     #[AllowMockObjectsWithoutExpectations]
     public function testTemplateIsAllowed_WebmentionIsAllowed()
     {
-        $this->optionHandler->set('send.allowedTemplates', ['templateX', 'templateY']);
+        $this->optionHandler->set('webmentions.allowedTemplates', ['templateX', 'templateY']);
         $this->assertTrue($this->pageHandler->templateIsAllowed('templateX'));
     }
 
@@ -88,7 +88,7 @@ final class PageHandlerTest extends TestCase
     #[AllowMockObjectsWithoutExpectations]
     public function testTemplateIsAllowed_WebmentionIsNotAllowed()
     {
-        $this->optionHandler->set('send.allowedTemplates', ['templateX']);
+        $this->optionHandler->set('webmentions.allowedTemplates', ['templateX']);
         $this->assertFalse($this->pageHandler->templateIsAllowed('template_not_allowed'));
     }
 
@@ -111,12 +111,12 @@ final class PageHandlerTest extends TestCase
     }
 
     #[Group('pageHandler')]
-    #[TestDox('templateIsAllowed - returns false when allowed templates list is empty')]
+    #[TestDox('templateIsAllowed - returns true when allowed templates list is empty')]
     #[AllowMockObjectsWithoutExpectations]
     public function testTemplateIsAllowed_EmptyOptions()
     {
         // Options are initialized with empty arrays, so this should pass
-        $this->assertFalse($this->pageHandler->templateIsAllowed('any_template'));
+        $this->assertTrue($this->pageHandler->templateIsAllowed('any_template'));
     }
 
     #[Group('pageHandler')]
