@@ -21,10 +21,15 @@ class IndieConnectorDatabase
     public function connect()
     {
         try {
-            $opt_sqlitePath = $this->options->get('sqlitePath');
+            $opt_sqlitePath = $this->options->get('sqlitePath'); // default in options.php
 
             if (!$opt_sqlitePath) {
                 return false;
+            }
+
+            // Ensure the path ends with a directory separator (/)
+            if (substr($opt_sqlitePath, -1) !== '/') {
+                $opt_sqlitePath .= '/';
             }
 
             $db = new Database([
@@ -247,6 +252,7 @@ class IndieConnectorDatabase
         array $fields,
         string $where = '',
         ?int $limit = null,
+        ?string $order = '',
         array $bindings = []
     ): mixed {
 
@@ -274,6 +280,7 @@ class IndieConnectorDatabase
                 $columns,
                 $table,
                 $where !== '' ? 'WHERE ' . $where : '',
+                $order,
                 $limitSql
             );
 
@@ -387,6 +394,20 @@ class IndieConnectorDatabase
 
         return [implode(', ', $placeholders), $bindings];
     }
+
+    public function execute(string $query): mixed
+    {
+        FlowDebug::step('indieDB', 'indieDB', 'execute', 'info', '', $query);
+        try {
+            return $this->db->execute($query);
+        } catch (Exception $e) {
+            FlowDebug::step('indieDB', 'indieDB', 'execute', 'error', '', $e);
+            return false;
+        }
+    }
+
+
+
 
 
     // FIXME: DEPRECATED?
