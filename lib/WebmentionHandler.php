@@ -520,67 +520,79 @@ class WebmentionHandler
      */
     public function processIncomingWebmention(string $webmentionId): void
     {
-        FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'info', 'Processing single webmention');
+        try {
+            FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'info', 'Processing single webmention');
 
-        $webmention = $this->outbox->getIncomingWebmentionById($webmentionId);
-        $currentStatus = $webmention->status();
+            $webmention = $this->outbox->getIncomingWebmentionById($webmentionId);
+            $currentStatus = $webmention->status();
 
-        if (is_null($webmention)) {
-            FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'error', 'Webmention not found, aborting');
+            if (is_null($webmention)) {
+                FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'error', 'Webmention not found, aborting');
+                return;
+            }
+
+            // get the html of the webmention source page
+            $response = $this->getDataFromSource($webmention->source_url());
+
+            // The webmention was deleted, flag as deleted or delete
+            // then quit processing
+            if ($response['code'] === 410 || $response['code'] === 404) {
+                FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'info', 'Webmention was deleted');
+
+                $this->handleDeletedWebmention($webmention);
+                return;
+            }
+
+            // no content received, mark as failed then quit processing
+            // but only on pending state, otherwise we are updating and already have the data
+            if ($response['code'] !== 200 && $currentStatus === WebmentionIncomingStatus::Pending->value) {
+                FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'warn', 'Source returned no content');
+
+                $this->outbox->updateWebmentionSourceStatus($webmentionId, WebmentionIncomingStatus::Failed);
+                return;
+            }
+
+            if (!str_contains($response['html'], $webmention->target_url())) {
+                FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'warn', 'Source not include target url');
+
+                $this->outbox->updateWebmentionSourceStatus($webmentionId, WebmentionIncomingStatus::Failed);
+                return;
+            }
+
+            $wmData = $this->transformSourceContent($response['html'], $webmention->source_url(), $webmention->target_url());
+
+            // no microformats could be parsed, mark as failed then quit processing
+            // but only on pending state, otherwise we are updating and already have the data
+            if (is_null($wmData) && $currentStatus === WebmentionIncomingStatus::Pending->value) {
+                FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'warn', 'No microformats available');
+
+                $this->outbox->updateWebmentionSourceStatus($webmentionId, WebmentionIncomingStatus::Failed);
+                return;
+            }
+
+            // if autopublish set status to published
+            // otherwise to processed
+            $newStatus = ($this->options->get('webmentions.receive.autoPublish', true))
+                ? WebmentionIncomingStatus::Published
+                : WebmentionIncomingStatus::Processed;
+
+            // this is fine, updating
+            $this->outbox->updateWebmentionSource(
+                $webmentionId,
+                [
+                    'source_name' => $wmData['author']['name'],
+                    'source_avatar' => $wmData['author']['photo'],
+                    'source_profile_url' => $wmData['author']['url'],
+                    'mention_type' => implode(',', $wmData['types']),
+                    'mention_content' => $wmData['content'],
+                    'mention_service' => $wmData['service'],
+                    'status' => $newStatus->value
+                ]
+            );
+        } catch (Exception $e) {
+            FlowDebug::step('receiveWebmentions', '', 'processIncomingWebmention', 'error', 'could not process webmention', [$e]);
             return;
         }
-
-        // get the html of the webmention source page
-        $response = $this->getDataFromSource($webmention->source_url());
-
-        // The webmention was deleted, flag as deleted or delete
-        // then quit processing
-        if ($response['code'] === 410 || $response['code'] === 404) {
-            FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'info', 'Webmention was deleted');
-
-            $this->handleDeletedWebmention($webmention);
-            return;
-        }
-
-        // no content received, mark as failed then quit processing
-        // but only on pending state, otherwise we are updating and already have the data
-        if ($response['code'] !== 200 && $currentStatus === WebmentionIncomingStatus::Pending->value) {
-            FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'warn', 'Source returned no content');
-
-            $this->outbox->updateWebmentionSourceStatus($webmentionId, WebmentionIncomingStatus::Failed);
-            return;
-        }
-
-        $wmData = $this->transformSourceContent($response['html'], $webmention->source_url(), $webmention->target_url());
-
-        // no microformats could be parsed, mark as failed then quit processing
-        // but only on pending state, otherwise we are updating and already have the data
-        if (is_null($wmData) && $currentStatus === WebmentionIncomingStatus::Pending->value) {
-            FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'warn', 'No microformats available');
-
-            $this->outbox->updateWebmentionSourceStatus($webmentionId, WebmentionIncomingStatus::Failed);
-            return;
-        }
-
-        // if autopublish set status to published
-        // otherwise to processed
-        $newStatus = ($this->options->get('webmentions.receive.autoPublish', true))
-            ? WebmentionIncomingStatus::Published
-            : WebmentionIncomingStatus::Processed;
-
-        // this is fine, updating
-        $this->outbox->updateWebmentionSource(
-            $webmentionId,
-            [
-                'source_name' => $wmData['author']['name'],
-                'source_avatar' => $wmData['author']['photo'],
-                'source_profile_url' => $wmData['author']['url'],
-                'mention_type' => implode(',', $wmData['types']),
-                'mention_content' => $wmData['content'],
-                'mention_service' => $wmData['service'],
-                'status' => $newStatus->value
-            ]
-        );
     }
 
     /**
