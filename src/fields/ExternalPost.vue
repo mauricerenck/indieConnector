@@ -1,14 +1,22 @@
 <template>
     <div class="ic-service-list">
-        <label v-for="item in items" :key="item.value" class="service-item">
+        <label v-for="item in this.openItems" :key="item.value" class="service-item">
             <k-icon v-if="item.icon" :type="item.icon" />
             <span class="service-item__text">{{ item.text }}</span>
             <input
                 type="checkbox"
-                :checked="true"
+                :checked="item.checked"
                 :disabled="item.disabled"
                 @change="toggle(item.value, $event.target.checked)"
             />
+        </label>
+        <label v-for="item in this.sentItems" :key="item.value" class="service-item">
+            <k-icon v-if="item.icon" :type="item.icon" />
+            <span class="service-item__text">{{ item.text }}</span>
+            <k-link :to="item.postUrl" target="_blank" class="link">
+                <span>Published</span>
+                <k-icon type="open" />
+            </k-link>
         </label>
     </div>
 </template>
@@ -19,6 +27,14 @@ export default {
     props: {
         items: { type: Array, default: () => [] },
         value: { type: Array, default: () => [] },
+    },
+    computed: {
+        openItems() {
+            return this.items.filter(item => item.status !== 'SENT')
+        },
+        sentItems() {
+            return this.items.filter(item => item.status === 'SENT')
+        },
     },
     methods: {
         toggle(itemValue, checked) {
@@ -46,6 +62,12 @@ export default {
         border-radius: var(--rounded-md);
         cursor: pointer;
         background-color: var(--item-color-back);
+    }
+
+    .link {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-1);
     }
 
     .service-item:has(input:checked) {

@@ -20,23 +20,25 @@ return [
             $webmentions->sendWebmentions($newPage);
         }
 
-        return; //FIXME
-        $responseCollector = new ResponseCollector();
-
-        if ($mastodonUrl = $newPage->mastodonStatusUrl()) {
-            if ($oldPage->mastodonStatusUrl() === $mastodonUrl || $mastodonUrl->isEmpty()) {
-                return;
-            }
-
-            $responseCollector->registerPostUrl($newPage->uuid()->id(), $mastodonUrl->value(), 'mastodon');
+        $servicesConfig = PluginOptions::get('servicesConfig');
+        if (count($servicesConfig) === 0) {
+            return;
         }
 
-        if ($blueskyUrl = $newPage->blueskyStatusUrl()) {
-            if ($oldPage->blueskyStatusUrl() === $blueskyUrl || $blueskyUrl->isEmpty()) {
-                return;
-            }
+        $postHandler = new PostHandler();
+        foreach ($servicesConfig as $service => $_options) {
+            $fieldname = "{$service}StatusUrl";
+            if ($postUrl = $newPage->{$fieldname}()) {
+                if ($oldPage->{$fieldname}() === $postUrl || $postUrl->isEmpty()) {
+                    continue;
+                }
 
-            $responseCollector->registerPostUrl($newPage->uuid()->id(), $blueskyUrl->value(), 'bluesky');
+                $postHandler->setPostUrlFromPanel(
+                    page: $newPage,
+                    postUrl: $postUrl,
+                    service: $service
+                );
+            }
         }
     },
 
@@ -48,19 +50,12 @@ return [
             }
 
             if (PluginOptions::get('post.automatically', true) === true) {
-
                 $postHandler = new PostHandler();
                 $postHandler->createPosts($newPage);
             }
         }
 
         return; // FIXME
-
-        // TODO if activityPubBridge is active, send a webmention to brid.gy
-        // This was moved from Sender.php::findUrls
-        // if ($this->activityPubBridge) {
-        //     $detectedUrls[] = 'https://fed.brid.gy/';
-        // }
 
         if (option('mauricerenck.indieConnector.post.automatically', true) && !$newPage->isDraft() && $oldPage->isDraft()) {
             $sender = new Sender();

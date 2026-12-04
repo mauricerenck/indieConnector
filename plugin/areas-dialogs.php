@@ -6,8 +6,8 @@ use Exception;
 
 return [
     'icShare/(:any)' => [
-        'load' => function (string $id) {
-            $page = page('page://' . $id);
+        'load' => function (string $pageUuid) {
+            $page = page('page://' . $pageUuid);
 
             if (!$page) {
                 return true;
@@ -19,10 +19,8 @@ return [
             $fields = $panelHandler->getServicesDialogFields($page);
             $textValues = $panelHandler->getPostFieldValues($page);
             $serviceItems = $panelHandler->getServiceItems($page);
-
             $servicesValues = array_column($serviceItems, 'id');
 
-            FlowDebug::step('area', '', 'load', 'info', '$servicesValues', $servicesValues);
             $fieldValues = [
                 'skipUrl' => $page->icSkipUrl()->toBool(),
                 'services' => array_map(fn($i) => $i, $servicesValues),
@@ -43,8 +41,8 @@ return [
                 ],
             ];
         },
-        'submit' => function (string $id) {
-            $page = page('page://' . $id);
+        'submit' => function (string $pageUuid) {
+            $page = page('page://' . $pageUuid);
 
             if (!$page) {
                 return true;
@@ -69,8 +67,6 @@ return [
 
             foreach ($postTexts as $service => $text) {
                 $postText = (is_null($text) || empty($text)) ? $defaultText : $text;
-                FlowDebug::step('area', '', 'submit', 'info', $service, [$postText]);
-
                 $postHandler->sendOrSchedulePost($page, $service, $postText);
             }
 
@@ -92,8 +88,8 @@ return [
                 ],
             ];
         },
-        'submit' => function (string $id) {
-            $page = page('page://' . $id);
+        'submit' => function (string $pageUuid) {
+            $page = page('page://' . $pageUuid);
 
             if (!$page) {
                 return true;
@@ -105,7 +101,7 @@ return [
 
                 return true;
             } catch (\Exception $e) {
-                return throw new Exception('Failed to send post to Mastodon: ' . $e->getMessage());
+                return throw new Exception('Failed to send webmentions: ' . $e->getMessage());
             }
         },
     ],

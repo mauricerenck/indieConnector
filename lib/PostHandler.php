@@ -146,6 +146,20 @@ class PostHandler
         }
     }
 
+    public function setPostUrlFromPanel(Page $page, string $postUrl, string $service)
+    {
+        // only set if service is enabled
+        if ($this->options->get($service . '.enabled', false) === false) {
+            return;
+        }
+
+        $this->outbox->updatePostUrl(
+            pageUuid: $page->uuid()->id(),
+            postUrl: $postUrl,
+            postService: $service
+        );
+    }
+
     /**
      * Collects all the data needed for a specific service to post to
      *
@@ -182,6 +196,13 @@ class PostHandler
         ];
     }
 
+    /**
+     * Collects aready stored post data
+     *
+     * @param Page $page
+     * @param string $service for example 'mastodon'
+     * @return mixed
+     */
     public function getScheduledPostData(Page $page, string $service): mixed
     {
         $posts = $this->outbox->getPosts($page->uuid()->id());

@@ -527,6 +527,41 @@ class Outbox
     }
 
     /**
+     * Updates a post URL in the outbox
+     *
+     * @param string $pageUuid the uuid->id() of the page
+     * @param string $postUrl the full URL of the post
+     * @param string $postService mastodon or bluesky
+     * @return void
+     */
+    public function updatePostUrl(string $pageUuid, string $postUrl, string $postService): void
+    {
+        FlowDebug::step('outbox', $pageUuid, 'updatePostUrl', 'info', '', $postUrl);
+
+        $existingPost = null;
+        $existingPosts = $this->getPosts($pageUuid);
+        if (is_null($existingPosts) === false) {
+            $existingPost = $existingPosts->filterBy('post_service', $postService)->first();
+        }
+
+        FlowDebug::step('outbox', $pageUuid, 'addPost', 'info', '$existingPost', $existingPost);
+
+        if (is_null($existingPost) === false) {
+            $this->indieDb->update(
+                table: 'posts_sent',
+                values: [
+                    'post_url' => $postUrl,
+                    'status' => PostOutgoingStatus::Sent->value,
+                ],
+                where: 'id = :postId',
+                bindings: ['postId' => $existingPost->id]
+            );
+
+            return;
+        }
+    }
+
+    /**
      * Gets all posts of a page
      *
      * @param string $pageUuid the uuid->id() of the page

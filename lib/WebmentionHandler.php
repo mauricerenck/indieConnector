@@ -261,6 +261,11 @@ class WebmentionHandler
             // find all URLs in the configured fields
             $urls = $this->pageHandler->findUrls($page);
 
+            // add brid.gy in case of active activity pub bridge
+            if ($this->options->get('activityPubBridge', false) === true) {
+                $urls[] = 'https://fed.brid.gy/';
+            }
+
             FlowDebug::step('sendWebmentions', $page->uuid()->id(), 'WebmentionHandler:registerPageUrls', 'info', 'found urls', $urls);
 
             // Get all target URLs from the database results

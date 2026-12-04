@@ -67,7 +67,7 @@ class PanelHandler
                 bindings: ['datestring' => $year . '-' . $month . '-%'] + $statusBindings,
             );
 
-            if (is_null($result)) {
+            if ($result === false) {
                 FlowDebug::step('PanelHandler', '', 'getWebmentionSummary', 'info', 'No Results');
                 return [
                     'summary' => 0,
@@ -273,7 +273,13 @@ class PanelHandler
         return ['url' => $firstEntry['url'], 'status' => $firstEntry['status']] ?? ['url' => null, 'status' => null];
     }
 
-    public function getActiveServices(Page $page)
+    /**
+     * Get all active services and enrich them with post data
+     *
+     * @param Page $page
+     * @return array
+     */
+    public function getActiveServices(Page $page): array
     {
         $servicesConfig = $this->options->get('servicesConfig');
 
@@ -294,7 +300,7 @@ class PanelHandler
                 $newService = [
                     ...$options,
                     ...[
-                        'post_url' => $postUrl,
+                        'postUrl' => $postUrl,
                         'status' => $postStatus,
                         'postContent' => $postContent,
                     ]
@@ -344,6 +350,12 @@ class PanelHandler
         return $services;
     }
 
+    /**
+     * Get field values for each service
+     *
+     * @param Page $page
+     * @return array
+     */
     public function getPostFieldValues(Page $page)
     {
 
@@ -372,7 +384,13 @@ class PanelHandler
         return $values;
     }
 
-    public function getServiceItems(Page $page)
+    /**
+     * Get the custom service selection field item settings
+     *
+     * @param Page $page
+     * @return array
+     */
+    public function getServiceItems(Page $page): array
     {
         $serviceItems = [];
         foreach ($this->getActiveServices($page) as $service) {
@@ -381,15 +399,13 @@ class PanelHandler
             $item = [
                 'id' => $service['name'],
                 'value' => $service['name'],
+                'status' => $service['status'],
                 'disabled' => $service['status'] === PostOutgoingStatus::Sent->value,
+                'checked' => $service['status'] !== PostOutgoingStatus::Sent->value,
                 'text' => $service['label'],
                 'icon' => $service['icon'],
+                'postUrl' => $service['postUrl']
             ];
-
-            if ($service['status'] === PostOutgoingStatus::Sent->value) {
-                $item['buttons'] = [['icon' => 'open', 'link' => $service['post_url'], 'target' => '_blank']];
-                $item['info'] = 'Published';
-            }
 
             $serviceItems[] = $item;
         }
@@ -397,37 +413,57 @@ class PanelHandler
         return $serviceItems;
     }
 
-    public function getServicesDialogFields(Page $page)
+    /**
+     * Get all fields for the post dialog
+     *
+     * @param Page $page
+     * @return array
+     */
+    public function getServicesDialogFields(Page $page): array
     {
         $services = $this->getActiveServices($page);
+
+        if (count($services) === 0) {
+            return [
+                [
+                    'label' => 'Missing configuration',
+                    'type' => 'info',
+                    'theme' => 'notice',
+                    'text' => 'To use this feature, you first have to configure post services like Mastodon or Bluesky in your config.php.',
+                ]
+            ];
+        }
 
         // get the highest max length value from all active services
         $textMaxLength = max(array_column($services, 'maxTextLength'));
 
         // check if there are different texts
         $valueDiffs = count(array_unique(array_column($services, 'postContent')));
+        $unsentServices = count(array_filter($services, fn($service) => $service['status'] != PostOutgoingStatus::Sent->value));
 
-        $fields = [];
-        if ($valueDiffs <= 1) {
-            $fields['defaultText'] = [
-                'label' => 'Post text',
-                'type' => 'textarea',
-                'buttons' => false,
-                'size' => 'small',
-                'maxlength' => $textMaxLength,
-                'required' => true,
-            ];
-        } else {
-            foreach ($services as $service) {
-                $key = $service['name'] . 'Text';
-                $fields[$key] = [
-                    'label' => $service['label'],
+        if ($unsentServices > 0) {
+            $fields = [];
+            if ($valueDiffs <= 1) {
+                $fields['defaultText'] = [
+                    'label' => 'Post text',
                     'type' => 'textarea',
                     'buttons' => false,
                     'size' => 'small',
                     'maxlength' => $textMaxLength,
                     'required' => true,
                 ];
+            } else {
+                foreach ($services as $service) {
+                    $key = $service['name'] . 'Text';
+                    $fields[$key] = [
+                        'label' => $service['label'],
+                        'type' => 'textarea',
+                        'buttons' => false,
+                        'size' => 'small',
+                        'maxlength' => $textMaxLength,
+                        'required' => true,
+                    ];
+                }
             }
         }
 
