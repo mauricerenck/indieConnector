@@ -3,7 +3,6 @@
 namespace mauricerenck\IndieConnector;
 
 use Exception;
-use Kirby\Database\Database;
 use Kirby\Filesystem\Dir;
 use Kirby\Filesystem\F;
 
@@ -54,6 +53,7 @@ class Migrations
             );
 
             $lastMigration = ($versionResult !== false && $versionResult->count() > 0) ? (int) $versionResult->first()->version : 0;
+
             $migrationFiles = Dir::files($migrationPath, ['.', '..'], true);
             foreach ($migrationFiles as $migration) {
                 $version = (int) str_replace(['database_', '.sql'], ['', ''], F::filename($migration));
