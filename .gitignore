@@ -45,3 +45,4 @@
 /.bruno
 /.phpunit.result.cache
 /site/config/.license
+/site/.sqlite
