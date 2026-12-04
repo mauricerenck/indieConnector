@@ -103,7 +103,7 @@ class QueueHandler
     }
 
     /**
-     * Processes $limit outgoint webmentions from the queue
+     * Processes $limit outgoing webmentions from the queue
      *
      * @param int $limit = 10
      * @return void
