@@ -6,63 +6,143 @@ use Exception;
 
 class QueueHandler
 {
-    private $indieDb;
-    private $receiver;
+    protected OptionHandler $options;
+    private IndieConnectorDatabase $indieDb;
+    private WebmentionHandler $receiver;
 
     public function __construct(
-        private ?bool $queueEnabled = null,
+        ?OptionHandler $options = null,
         private ?IndieConnectorDatabase $indieDatabase = null,
-        private ?WebmentionReceiver $webmentionReceiver = null,
-        private ?int $retries = null
+        private ?WebmentionHandler $webmentionHandler = null,
     ) {
+        $this->options = $options ?? new OptionHandler();
         $this->indieDb = $indieDatabase ?? new IndieConnectorDatabase();
-        $this->receiver = $webmentionReceiver ?? new WebmentionReceiver();
-        $this->queueEnabled = $queueEnabled ?? option('mauricerenck.indieConnector.queue.enabled', false);
-        $this->retries = $retries ?? option('mauricerenck.indieConnector.queue.retries', 5);
+        $this->webmentionHandler = $webmentionHandler ?? new WebmentionHandler();
+        // $this->queueEnabled = $queueEnabled ?? option('mauricerenck.indieConnector.queue.enabled', false);
+        // $this->retries = $retries ?? option('mauricerenck.indieConnector.queue.retries', 5);
     }
 
-    public function queueEnabled(): bool
-    {
-        return $this->queueEnabled;
-    }
+    // public function queueEnabled(): bool
+    // {
+    //     return $this->queueEnabled;
+    // }
 
-    public function queueWebmention(string $sourceUrl, string $targetUrl)
-    {
-        $mentionDate = $this->indieDb->getFormattedDate();
+    // INFO: this is done when receiving webmentions
+    //     public function queueWebmention(string $sourceUrl, string $targetUrl)
+    //     {
+    //         $mentionDate = $this->indieDb->getFormattedDate();
+    //
+    //         try {
+    //             $uniqueHash = md5($targetUrl . $sourceUrl . $mentionDate);
+    //
+    //             $sourceHost = parse_url($sourceUrl, PHP_URL_HOST);
+    //             $kirbyHost = kirby()->environment()->host();
+    //
+    //             $sourceService = 'webmention';
+    //             if ($sourceHost === $kirbyHost) {
+    //                 $path = parse_url($sourceHost, PHP_URL_PATH);
+    //                 $pathParts = explode('/', $path);
+    //
+    //                 if ($pathParts[0] === 'indieconnector' && isset($pathParts[2])) {
+    //                     $responseCollector = new ResponseCollector();
+    //                     $response = $responseCollector->getSingleResponse($pathParts[2]);
+    //                     $sourceService = $response->response_source;
+    //                 }
+    //             }
+    //
+    //             $this->indieDb->insert(
+    //                 'queue',
+    //                 [
+    //                     'id' => $uniqueHash,
+    //                     'source_url' => $sourceUrl,
+    //                     'target_url' => $targetUrl,
+    //                     'queue_status' => 'queued',
+    //                     'source_service' => $sourceService
+    //                 ]
+    //             );
+    //         } catch (Exception $e) {
+    //             echo 'Could not queue webmention: ', $e->getMessage(), "\n";
+    //             return;
+    //         }
+    //     }
 
+
+    /**
+     * Processes $limit incoming webmentions from the queue
+     *
+     * @param int $limit = 10
+     * @return void
+     */
+    public function processIncomingWebmentionQueue(int $limit = 10): void
+    {
         try {
-            $uniqueHash = md5($targetUrl . $sourceUrl . $mentionDate);
 
-            $sourceHost = parse_url($sourceUrl, PHP_URL_HOST);
-            $kirbyHost = kirby()->environment()->host();
-
-            $sourceService = 'webmention';
-            if ($sourceHost === $kirbyHost) {
-                $path = parse_url($sourceHost, PHP_URL_PATH);
-                $pathParts = explode('/', $path);
-
-                if ($pathParts[0] === 'indieconnector' && isset($pathParts[2])) {
-                    $responseCollector = new ResponseCollector();
-                    $response = $responseCollector->getSingleResponse($pathParts[2]);
-                    $sourceService = $response->response_source;
-                }
+            if ($this->options->get('queue.webmentions.incoming', false) === false) {
+                return;
             }
 
-            $this->indieDb->insert(
-                'queue',
-                [
-                    'id' => $uniqueHash,
-                    'source_url' => $sourceUrl,
-                    'target_url' => $targetUrl,
-                    'queue_status' => 'queued',
-                    'source_service' => $sourceService
-                ]
+            $queuedWebmentions = $this->indieDb->select(
+                table: 'webmentions_received',
+                fields: ['id'],
+                where: 'status = :queue_status',
+                bindings: ['queue_status' => WebmentionIncomingStatus::Pending->value],
+                limit: $limit
             );
+
+            if ($queuedWebmentions === false || $queuedWebmentions->count() === 0) {
+                return;
+            }
+
+            foreach ($queuedWebmentions as $webmention) {
+                $this->webmentionHandler->processIncomingWebmention($webmention->id());
+            }
         } catch (Exception $e) {
-            echo 'Could not queue webmention: ', $e->getMessage(), "\n";
+            FlowDebug::step('QueueHandler', '', 'processIncomingWebmentionQueue', 'error', 'could not process queue', [$e]);
             return;
         }
     }
+
+    /**
+     * Processes $limit outgoint webmentions from the queue
+     *
+     * @param int $limit = 10
+     * @return void
+     */
+    public function processOutgoingWebmentionQueue(int $limit = 10): void
+    {
+        try {
+
+            if ($this->options->get('queue.webmentions.outgoing', false) === false) {
+                return;
+            }
+
+            $queuedWebmentions = $this->indieDb->select(
+                table: 'webmentions_sent',
+                fields: ['id', 'target_url', 'source_url', 'page_uuid'],
+                where: 'status = :queue_status',
+                bindings: ['queue_status' => WebmentionOutgoingStatus::Pending->value],
+                limit: $limit
+            );
+
+            if ($queuedWebmentions === false || $queuedWebmentions->count() === 0) {
+                return;
+            }
+
+            foreach ($queuedWebmentions as $webmention) {
+                FlowDebug::step('QueueHandler', '', 'processOutgoingWebmentionQueue', 'info', '$webmention', $webmention);
+                $this->webmentionHandler->sendSingleWebmention(
+                    targetUrl: $webmention->target_url(),
+                    sourceUrl: $webmention->source_url(),
+                    pageUuid: $webmention->page_uuid()
+                );
+            }
+        } catch (Exception $e) {
+            FlowDebug::step('QueueHandler', '', 'processOutgoingWebmentionQueue', 'error', 'could not process queue', [$e]);
+            return;
+        }
+    }
+
+
 
     public function processQueue(int $limit = 0)
     {

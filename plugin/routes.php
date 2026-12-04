@@ -49,7 +49,7 @@ return [
         },
     ],
     [
-        'pattern' => '(indieConnector|indieconnector)/queue',
+        'pattern' => '(indieConnector|indieconnector)/process-queue/webmentions',
         'method' => 'POST',
         'action' => function () {
             $request = kirby()->request();
@@ -59,15 +59,13 @@ return [
                 return new Response('No POST data found', 'text/plain', 400); // Not Acceptable
             }
 
-            $receiver = new Receiver();
-            if (!$receiver->hasValidSecret($data)) {
+            $utils = new Utils();
+            if (!$utils->hasValidSecret($data)) {
                 return new Response('Authentication failed', 'text/plain', 401);
             }
 
-            $limit = $data['limit'] ?? 10;
-
             kirby()->trigger('indieConnector.webmention.processQueue', [
-                'limit' => $limit,
+                'limit' => $data['limit'] ?? 10,
             ]);
 
             return new Response('Queue processed', 'text/plain', 202); // Accepted

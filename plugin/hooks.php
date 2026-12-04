@@ -107,6 +107,7 @@ return [
         // FIXME
         $queueHandler = new QueueHandler();
 
+        // FIXME this is not needed anymore, do we need this hook at all?
         if ($queueHandler->queueEnabled()) {
             $queueHandler->queueWebmention($sourceUrl, $targetUrl);
             return;
@@ -118,13 +119,9 @@ return [
     },
 
     'indieConnector.webmention.processQueue' => function ($limit) {
-        // FIXME
         $queueHandler = new QueueHandler();
-
-        if ($queueHandler->queueEnabled()) {
-            $queueHandler->processQueue($limit);
-            return;
-        }
+        $queueHandler->processIncomingWebmentionQueue($limit);
+        $queueHandler->processOutgoingWebmentionQueue($limit);
 
         return;
     },

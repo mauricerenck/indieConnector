@@ -49,11 +49,11 @@ class Receiver
     //             'urls' => $urls,
     //         ];
     //     }
-
-    public function hasValidSecret($postBody)
-    {
-        return isset($postBody['secret']) && $postBody['secret'] === option('mauricerenck.indieConnector.secret', '') && $postBody['secret'] !== '';
-    }
+    //
+    //     public function hasValidSecret($postBody)
+    //     {
+    //         return isset($postBody['secret']) && $postBody['secret'] === option('mauricerenck.indieConnector.secret', '') && $postBody['secret'] !== '';
+    //     }
 
     //     public function getPostDataUrls($postBody): array|bool
     //     {
