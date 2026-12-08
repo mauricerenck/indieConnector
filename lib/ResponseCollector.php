@@ -5,21 +5,35 @@ namespace mauricerenck\IndieConnector;
 use Kirby\Uuid\Uuid;
 use Kirby\Toolkit\Str;
 
+enum PostIncomingStatus: string
+{
+    case Received = 'RECEIVED';
+    case Failed = 'FAILED';
+    case Aborted = 'ABORTED';
+}
+
 class ResponseCollector
 {
+    protected OptionHandler $options;
     private IndieConnectorDatabase $indieDb;
+    private array $services;
 
     public function __construct(
         private ?bool $enabled = null,
         private ?int $limit = null,
         private ?int $ttl = null,
         private ?int $queueLimit = null,
+
+        ?OptionHandler $options = null,
         private ?IndieConnectorDatabase $indieDatabase = null,
         private ?Mastodon $mastodon = null,
 
         private ?Bluesky $bluesky = null,
         private ?UrlHandler $urlHandler = null,
     ) {
+        $this->options = $options ?? new OptionHandler();
+        $this->services = $this->options->get('servicesConfig');
+
         $this->mastodon = $mastodon ?? new Mastodon();
         $this->bluesky = $bluesky ?? new Bluesky();
         $this->indieDb = $indieDatabase ?? new IndieConnectorDatabase();
@@ -30,66 +44,101 @@ class ResponseCollector
         $this->queueLimit = $queueLimit ?? option('mauricerenck.indieConnector.responses.queue.limit', 50);
     }
 
-    public function registerPostUrl(string $pageUuid, string $postUrl, string $postType): void
+    // FIXME: das müsste weg können, alle urls werden jetzt sowieso in db gespeichert
+    //     public function registerPostUrl(string $pageUuid, string $postUrl, string $postType): void
+    //     {
+    //         if (!$this->isEnabled()) {
+    //             return;
+    //         }
+    //
+    //         if ($postType === 'bluesky') {
+    //             $postUrl = $this->bluesky->getUrlFromDid($postUrl);
+    //         }
+    //
+    //         $existingPostUrls = $this->indieDb->select(
+    //             table: 'external_post_urls',
+    //             fields: ['id'],
+    //             where: 'WHERE page_uuid = "' . $pageUuid . '" AND post_type = "' . $postType . '"'
+    //         );
+    //
+    //         if ($existingPostUrls->count() === 0) {
+    //             $id = Uuid::generate();
+    //
+    //             $this->indieDb->insert(
+    //                 table: 'external_post_urls',
+    //                 values: [
+    //                     'id' => $id,
+    //                     'page_uuid' => $pageUuid,
+    //                     'post_url' => $postUrl,
+    //                     'post_type' => $postType,
+    //                     'last_fetched' => '1',
+    //                 ]
+    //             );
+    //
+    //             return;
+    //         }
+    //
+    //         foreach ($existingPostUrls->toArray() as $existingPostUrl) {
+    //             $this->indieDb->update(
+    //                 table: 'external_post_urls',
+    //                 values: ['post_url' => $postUrl, 'last_fetched' => '1'],
+    //                 where: 'id = :id AND page_uuid = :page_uuid AND post_type = :post_type',
+    //                 bindings: ['id' => $existingPostUrl->id, 'page_uuid' => $pageUuid, 'post_type' => $postType]
+    //             );
+    //         }
+    //     }
+
+    public function collectNewResponses()
     {
-        if (!$this->isEnabled()) {
-            return;
-        }
+        $countPostUrls = 0;
+        $countResponses = 0;
 
-        if ($postType === 'bluesky') {
-            $postUrl = $this->bluesky->getUrlFromDid($postUrl);
-        }
+        $currentTimestamp = time();
+        $timeToFetchAfter = $currentTimestamp - $this->options->get('responses.ttl', 60) * 60;
 
-        $existingPostUrls = $this->indieDb->select(
-            table: 'external_post_urls',
-            fields: ['id'],
-            where: 'WHERE page_uuid = "' . $pageUuid . '" AND post_type = "' . $postType . '"'
+        $posts = $this->indieDb->select(
+            table: 'posts_sent',
+            fields: ['id', 'post_url', 'post_service', 'fetch_retries'],
+            where: 'status = :status AND last_fetched < :lastFetch AND fetch_retries <= 3',
+            bindings: ['status' => PostOutgoingStatus::Sent->value, 'lastFetch' => $timeToFetchAfter],
+            limit: $this->options->get('responses.limit', 10)
         );
 
-        if ($existingPostUrls->count() === 0) {
-            $id = Uuid::generate();
-
-            $this->indieDb->insert(
-                table: 'external_post_urls',
-                values: [
-                    'id' => $id,
-                    'page_uuid' => $pageUuid,
-                    'post_url' => $postUrl,
-                    'post_type' => $postType,
-                    'last_fetched' => '1',
-                ]
-            );
-
-            return;
-        }
-
-        foreach ($existingPostUrls->toArray() as $existingPostUrl) {
-            $this->indieDb->update(
-                table: 'external_post_urls',
-                values: ['post_url' => $postUrl, 'last_fetched' => '1'],
-                where: 'id = :id AND page_uuid = :page_uuid AND post_type = :post_type',
-                bindings: ['id' => $existingPostUrl->id, 'page_uuid' => $pageUuid, 'post_type' => $postType]
-            );
-        }
-    }
-
-    public function getDuePostUrls()
-    {
-        $postUrls = $this->getDuePostUrlsDbResult();
-
-        if (!$postUrls || $postUrls->count() === 0) {
+        if ($posts === false || $posts->count() === 0) {
             return [
                 'urls' => 0,
                 'responses' => 0
             ];
         }
 
-        $countPostUrls = 0;
-        $countResponses = 0;
+        foreach ($this->services as $service) {
+            if ($service['collectResponses'] !== true) {
+                continue;
+            }
+
+            $class = $service['class'];
+            $serviceClass = new $class();
+
+            $servicePosts = $posts->filterBy('post_service', $service['name']);
+
+            foreach ($servicePosts as $post) {
+                $result = $this->parseResponses($post, $serviceClass, $service['name']);
+            }
+        }
+
+        return [];
+
+        foreach ($posts as $post) {
+            $result = $this->parseResponses($post);
+            if (!is_null($result)) {
+                $countResponses += $result['responses'];
+                $countPostUrls += $result['urls'];
+            }
+        }
 
         $services = ['mastodon', 'bluesky'];
         foreach ($services as $service) {
-            $servicePostUrls = $postUrls->filterBy('post_type', $service)->first(); // we only get one resultset here, so we use first()
+            $servicePostUrls = $postUrls->filterBy('post_service', $service)->first(); // we only get one resultset here, so we use first()
             if (!is_null($servicePostUrls)) {
                 $result = $this->parseResponses($servicePostUrls->post_urls, $service);
                 if (!is_null($result)) {
@@ -137,14 +186,82 @@ class ResponseCollector
         ];
     }
 
-    public function parseResponses(string $postUrls, string $service)
+    // public function parseResponses(string $postUrls, string $service)
+    public function parseResponses(mixed $post, mixed $serviceClass, string $service)
     {
-        if (empty($postUrls)) {
-            return [
-                'urls' => 0,
-                'responses' => 0
-            ];
+        // if (empty($post)) {
+        //     return [
+        //         'urls' => 0,
+        //         'responses' => 0
+        //     ];
+        // }
+
+        if (!$serviceClass->postExists($post->post_url())) {
+            $this->increaseFailCount($post);
+            return; // FIXME
         }
+
+        $storedResponses = $this->indieDb->select(
+            table: 'responses',
+            fields: ['external_id', 'response_type'],
+            where: 'post_id = :postId',
+            bindings: ['postId' => $post->id()]
+        );
+
+        foreach ($serviceClass->getResponseTypes() as $responseType) {
+
+            $storedResponsesByType = $storedResponses !== false ? $storedResponses->filterBy('response_type', $responseType) : false;
+            $knownResponseIds = $storedResponsesByType !== false ? array_column($storedResponsesByType->toArray(), 'external_id') : [];
+            $responses = $serviceClass->fetchResponseByType($post->post_url(), $knownResponseIds, $responseType);
+            $numberOfResponses = count($responses);
+            FlowDebug::step('ResponseCollector', $post->post_url(), 'parseResponses', 'info', 'fetched responses', [$knownResponseIds, $responses, $numberOfResponses]);
+
+            if ($numberOfResponses === 0) {
+                return; // FIXME
+            }
+
+            foreach ($responses['data'] as $response) {
+                FlowDebug::step('ResponseCollector', $post->post_url(), 'parseResponses', 'info', 'foreach', [$response]);
+
+                $uuid = Uuid::generate();
+                $this->indieDb->insert(
+                    table: 'responses',
+                    values: [
+                        'id' => $uuid,
+                        'post_id' => $post->id(),
+                        'external_id' => $response['externalId'],
+                        'response_type' => $responseType,
+                        'response_content' => $response['responseText'] ?? '',
+                        'response_parent' => $response['responseParent'] ?? '',
+                        'response_source' => $response['responseSource'] ?? '',
+                        'source_url' => $response['responseUrl'] ?? '',
+                        'source_handle' => $response['sourceHandle'] ?? '',
+                        'source_name' => $response['sourceName'] ?? '',
+                        'source_avatar' => $response['sourceAvatar'] ?? '',
+                        'source_profile_url' => $response['sourceProfileUrl'] ?? '',
+                        'status' => PostIncomingStatus::Received->value,
+                        'created_at' => $response['responseDate'] ?? '',
+                        'updated_at' => $response['responseDate'] ?? '',
+                    ]
+                );
+            }
+
+            $stateId = "{$post->post_id()}_{$responseType}";
+            $lastSync = date('c', time());
+            $this->indieDb->upsert(
+                table: "{$service}_sync_state",
+                values: [
+                    'state_id' => $stateId,
+                    'post_id' => $post->post_id(),
+                    'response_type' => $responseType,
+                    'last_count' => $numberOfResponses,
+                    'last_sync' => $lastSync
+                ],
+                uniqueField: 'state_id'
+            );
+        }
+
+        return; // FIXME
 
         // get known responses
         $postUrls = explode(',', $postUrls);
@@ -181,6 +298,11 @@ class ResponseCollector
             'urls' => count($postUrls),
             'responses' => $count
         ];
+    }
+
+    public function fetchResponsesByType(mixed $post, string $type, Mastodon $serviceClass)
+    {
+        $serviceClass->fetchResponseByType($post->post_url(), [], $type);
     }
 
     public function fetchResponseByType(array $postUrls, $lastResponses, string $type, $serviceClass)
@@ -344,7 +466,7 @@ class ResponseCollector
         $this->indieDb->update(
             table: 'external_post_urls',
             values: ['active' => false],
-            where: 'post_url IN : post_urls',
+            where: 'post_url IN :post_urls',
             bindings: ['post_urls' => "' . implode('", "', $postUrls) . '"]
         );
     }
@@ -356,6 +478,26 @@ class ResponseCollector
             values: ['queueStatus' => 'redirecting'],
             where: 'id IN  :ids',
             bindings: ['id' => "' . implode('", "', $responseIds) . '"]
+        );
+    }
+
+    /**
+     * Increases the fetch_retries count of the post
+     *
+     * If it is higher than 3 this post will not be collected anymore
+     * @param mixed $post
+     * @return void
+     */
+    public function increaseFailCount(mixed $post): void
+    {
+        $oldCount = $post->fetch_retries() || 0;
+        $newCount = $oldCount + 1;
+
+        $this->indieDb->update(
+            table: 'posts_sent',
+            values: ['fetch_retries' => $newCount],
+            where: 'id = :post_id',
+            bindings: ['post_id' => $post->id()]
         );
     }
 

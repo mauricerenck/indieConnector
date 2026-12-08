@@ -13,14 +13,24 @@ use Kirby\Content\Field;
 class Mastodon
 {
     protected OptionHandler $options;
+    private IndieConnectorDatabase $indieDb;
+
+    private const COUNT_FIELDS = [
+        'like-of' => 'favourites_count',
+        'repost-of' => 'reblogs_count',
+        'in-reply-to' => 'replies_count',
+        'mention-of' => 'quotes_count',
+    ];
+    private const MAX_PAGES = 50; // Schutz gegen Endlosschleifen (50 x 80 = 4000 Einträge)
+    private array $statusCache = []; // pro Lauf: ein Status-Request pro Post
 
     public function __construct(
         ?OptionHandler $options = null,
-        private ?Outbox $outbox = null,
+        private ?IndieConnectorDatabase $indieDatabase = null,
     ) {
         FlowDebug::step('mastodon', '', '__construct', 'info');
         $this->options = $options ?? new OptionHandler();
-        // $this->outbox = $outbox ?? new Outbox();
+        $this->indieDb = $indieDatabase ?? new IndieConnectorDatabase();
     }
 
     public function sendPost(string $postText, ?Field $images = null, ?string $language = null): mixed
@@ -187,6 +197,386 @@ class Mastodon
         }
     }
 
+    /* *****************************************************************************
+    *
+    * REPONSE COLLECTION
+    *
+    * ******************************************************************************/
+
+
+    public function fetchResponseByType(string $postUrl, array $knownIds, string $type): array
+    {
+        if (!$this->options->get('mastodon.enabled', false) || !isset(self::COUNT_FIELDS[$type])) {
+            return [];
+        }
+
+        [$host, $postId] = $this->getPostUrlData($postUrl);
+        if (is_null($host) || is_null($postId)) {
+            return [];
+        }
+
+        // TODO: check if sync needed
+        //
+        // Cheap check: one request per post (from the cache for all 3 types)
+        // $status = $this->getStatus($host, $postId);
+        // $syncState = $this->indieDb->select(
+        //     table: 'mastodon_sync_state',
+        //     fields: ['*'],
+        //     where: 'post_url = :postUrl AND response_type = :responseType',
+        //     bindings: ['postUrl' => $postUrl, 'responseType' => $type]
+        // );
+
+
+        $responseData = [];
+        if ($type === 'like-of' || $type === 'repost-of') {
+            $results = $this->fetchAccountList($host, $postId, $type);
+            $responseData = $this->mapAccounts($results, $postUrl, $type, $knownIds);
+            FlowDebug::step('Mastodon', $postId, 'fetchAccountList', 'info', 'responseData', $responseData);
+        }
+
+        if ($type === 'mention-of') {
+            $results = $this->fetchAccountList($host, $postId, $type);
+            $responseData = $this->mapQuotes($results, $postUrl, $knownIds);
+            FlowDebug::step('Mastodon', $postId, 'fetchAccountList', 'info', 'responseData', $responseData);
+        }
+
+        if ($type === 'in-reply-to') {
+            $results = $this->fetchContext($host, $postId);
+            $responseData = $this->mapReplies($results, $postUrl, $postId, $knownIds);
+            FlowDebug::step('Mastodon', $postId, 'fetchAccountList', 'info', 'responseData', $responseData);
+        }
+
+        return $responseData;
+
+        /*
+        $row = $this->db->table('mastodon_sync_state')
+                    ->where(['post_url' => $postUrl, 'response_type' => $type])
+                    ->first();
+                    */
+
+        // Zähler VOR dem Abruf merken: kommt währenddessen etwas Neues dazu,
+        // weicht der Zähler beim nächsten Lauf wieder ab und wir holen nach.
+        $count = (int)($status[self::COUNT_FIELDS[$type]] ?? 0);
+        $state = $this->syncState->get($postUrl, $type);
+
+        if (!$this->needsFullSync($count, $status['created_at'] ?? null, $state)) {
+            return [];
+        }
+
+        $entries = ($type === 'in-reply-to')
+            ? $this->fetchContext($host, $postId)
+            : $this->fetchAccountList($host, $postId, $type);
+
+        $result = ($type === 'in-reply-to')
+            ? $this->mapReplies($entries, $postUrl, $postId, $knownIds)
+            : $this->mapAccounts($entries, $postUrl, $type, $knownIds);
+
+        // Erst nach vollständigem, erfolgreichem Abruf den Zustand speichern
+        $this->syncState->save($postUrl, $type, $count);
+
+        return $result;
+    }
+
+
+    /**
+     * Fetches the post status
+     *
+     * The post status contains counts for likes, replies etc
+     * Use this to quickly check if there is new data to fetch
+     * @param string $host the mastodon instance
+     * @param string $postId the mastodon post id
+     * @return array
+     */
+    private function getStatus(string $host, string $postId): array
+    {
+        $key = $host . '/' . $postId;
+        return $this->statusCache[$key] ??= $this->apiGet($host, '/api/v1/statuses/' . $postId)['json'];
+    }
+
+    private function fetchAccountList(string $host, string $postId, string $type): array
+    {
+        switch ($type) {
+            case 'like-of':
+                $endpoint = 'favourited_by';
+                break;
+            case 'repost-of':
+                $endpoint = 'reblogged_by';
+                break;
+            case 'mention-of':
+                $endpoint = 'quotes';
+                break;
+            default:
+                $endpoint = null;
+                break;
+        }
+
+        if (is_null($endpoint)) {
+            return [];
+        }
+
+        $path = '/api/v1/statuses/' . $postId . '/' . $endpoint . '?limit=80';
+
+        $entries = [];
+        for ($page = 0; $page < self::MAX_PAGES && $path !== null; $page++) {
+            $res = $this->apiGet($host, $path);
+            $entries = [...$entries, ...$res['json']];
+            $path = $this->nextPath($res['link'], $host);
+        }
+
+        return $entries;
+    }
+
+    private function fetchContext(string $host, string $postId): array
+    {
+        // context ist nicht paginiert: ein Request, ganzer Thread
+        $res = $this->apiGet($host, '/api/v1/statuses/' . $postId . '/context');
+
+        return $res['json']['descendants'] ?? [];
+    }
+
+    /*
+     * Aus dem Link-Header den "next"-Pfad bauen. Nur gleicher Host, wir folgen
+     * keinen Links auf fremde Server.
+     */
+    private function nextPath(?string $linkHeader, string $host): ?string
+    {
+        if (!$linkHeader) {
+            return null;
+        }
+
+        $next = $this->extractMastodonNextPageUrl($linkHeader);
+        if (!$next) {
+            return null;
+        }
+
+        $parts = parse_url($next);
+        if (($parts['host'] ?? $host) !== $host) {
+            return null;
+        }
+
+        return ($parts['path'] ?? '') . (isset($parts['query']) ? '?' . $parts['query'] : '');
+    }
+
+
+    public function needsFullSync(array $status, array $state): bool
+    {
+        // != instead of >, so we also catch un-likes etc.
+        if (
+            $status['favourites_count'] !== ($state['favs'] ?? null)
+            || $status['reblogs_count'] !== ($state['boosts'] ?? null)
+            || $status['replies_count']   !== ($state['replies'] ?? null)
+            || $status['quotes_count']   !== ($state['quotes'] ?? null)
+        ) {
+            return true;
+        }
+
+        // Safety net: identical counters can also mean "1 Unlike + 1 Like".
+        $age = time() - strtotime($state['postedAt']);
+        $maxInterval = match (true) {
+            $age < 2 * 86400  => 0,          // fresh posts: every run
+            $age < 30 * 86400 => 86400,      // up to 30 days: daily
+            default           => 7 * 86400,  // then: weekly
+        };
+
+        return (time() - $state['lastFullSync']) >= $maxInterval;
+    }
+
+
+    /**
+     * Returns a list of available response types for this service
+     *
+     * @return array
+     */
+    public function getResponseTypes(): array
+    {
+        return ['like-of', 'repost-of', 'in-reply-to', 'mention-of'];
+    }
+
+    private function mapAccounts(array $accounts, string $postUrl, string $type, array $knownIds): array
+    {
+        if (count($accounts) === 0) {
+            return [];
+        }
+
+        $responseData = [];
+        foreach ($accounts as $account) {
+            if (in_array($account['id'], $knownIds)) {
+                continue;
+            }
+
+            $responseData[] = [
+                'responseType' => $type,
+                'responseSource' => 'mastodon',
+                'sourceUrl' => $postUrl,
+                'sourceHandle' => $account['username'],
+                'sourceName' => $account['display_name'],
+                'sourceAvatar' => $account['avatar_static'],
+                'sourceProfileUrl' => $account['url'],
+                'externalId' => $account['id'],
+            ];
+        }
+
+        if (count($responseData) === 0) {
+            return [];
+        }
+
+        return [
+            'latestId' => $accounts[0]['id'],
+            'data'     => $responseData,
+            // Noch ungenutzt: IDs, die bekannt waren, aber nicht mehr in der Liste stehen
+            // (Un-Like / Un-Boost). Spätere Option, um sie auf der Seite zu entfernen.
+            'removedIds' => array_values(array_diff($knownIds, array_column($accounts, 'id'))),
+        ];
+    }
+
+    private function mapQuotes(array $quotes, string $postUrl, array $knownIds): array
+    {
+        if (count($quotes) === 0) {
+            return [];
+        }
+
+        $responseData = [];
+        foreach ($quotes as $quote) {
+            if (in_array($quote['id'], $knownIds)) {
+                continue;
+            }
+
+            if ($quote['visibility'] !== 'public') {
+                continue;
+            }
+
+            $responseData[] = [
+                'responseType' => 'mention-of',
+                'responseSource' => 'mastodon',
+                'responseContent' => $quote['content'],
+                'sourceUrl' => $quote['url'],
+                'sourceHandle' => $quote['account']['username'],
+                'sourceName' => $quote['account']['display_name'],
+                'sourceAvatar' => $quote['account']['avatar_static'],
+                'sourceProfileUrl' => $quote['account']['url'],
+                'externalId' => $quote['id'],
+                'createdAt' => $quote['created_at'],
+            ];
+        }
+
+        if (count($responseData) === 0) {
+            return [];
+        }
+
+        return [
+            'latestId' => $quote['id'],
+            'data'     => $responseData,
+            // Noch ungenutzt: IDs, die bekannt waren, aber nicht mehr in der Liste stehen
+            // (Un-Like / Un-Boost). Spätere Option, um sie auf der Seite zu entfernen.
+            'removedIds' => array_values(array_diff($knownIds, array_column($quotes, 'id'))),
+        ];
+    }
+
+    private function mapReplies(array $replies, string $postUrl, string $postId, array $knownIds): array
+    {
+        if (count($replies) === 0) {
+            return [];
+        }
+
+        $responseData = [];
+        foreach ($replies as $reply) {
+            if (in_array($reply['id'], $knownIds)) {
+                continue;
+            }
+
+            if ($reply['visibility'] !== 'public') {
+                continue;
+            }
+
+            if ($this->options->get('responses.nestedReplies', true) === false) {
+                if ($reply['in_reply_to_id'] !== $postId) {
+                    continue;
+                }
+            }
+
+            $responseData[] = [
+                'postUrl' => $postUrl,
+                'externalId' => $reply['id'],
+                'responseType' => 'in-reply-to',
+                'responseSource' => 'mastodon',
+                'responseParent' => $reply['in_reply_to_id'],
+                'responseDate' => $reply['created_at'],
+                'responseText' => $reply['content'],
+                'responseUrl' => $reply['url'],
+                'sourceName' => $reply['account']['display_name'],
+                'sourceHandle' => $reply['account']['username'],
+                'sourceAvatar' => $reply['account']['avatar_static'],
+                'sourceProfileUrl' => $reply['account']['url'],
+            ];
+        }
+
+        if (count($responseData) === 0) {
+            return [];
+        }
+
+        return [
+            // context ist nicht chronologisch sortiert: neueste ID explizit bestimmen.
+            // Mastodon: numerische Strings, GoToSocial: ULIDs. Beide sind per
+            // "erst Länge, dann String" sortierbar (kein (int)-Cast wegen ULIDs).
+            'latestId' => 'FIXME',
+            'data' => $responseData,
+        ];
+    }
+
+    private function apiGet(string $host, string $path): array
+    {
+        try {
+            $opt_instanceUrl = $this->options->get('mastodon.instanceUrl');
+            $opt_token = $this->options->get('mastodon.bearer');
+
+            $headers = [
+                'Accept: application/json',
+                'User-Agent: IndieConnector/2 (+' . site()->url() . ')',
+            ];
+
+            // Only send tokens to own instance, never to external hosts.
+            $ownHost = $opt_instanceUrl ? parse_url($opt_instanceUrl, PHP_URL_HOST) : null;
+            if ($opt_token && $ownHost && $host === $ownHost) {
+                $headers[] = 'Authorization: Bearer ' . $opt_token;
+            }
+
+            $response = Remote::get('https://' . $host . $path, [
+                'headers' => $headers,
+                'timeout' => 15,
+            ]);
+
+            $code = $response->code();
+
+            if ($code === 429) {
+                throw new Exception('Rate limited by ' . $host, 429);
+            }
+
+            if ($code !== 200) {
+                throw new Exception('HTTP ' . $code . ' from ' . $host . $path, $code);
+            }
+
+            return [
+                'json' => $response->json() ?? [],
+                'link' => $response->headers()['link'] ?? null,
+            ];
+        } catch (Exception $e) {
+            FlowDebug::step('Mastodon', $host, 'apiGet', 'error', '', [$e]);
+            return [
+                'json' => [],
+                'link' => null,
+            ];
+        }
+    }
+
+
+    /* *****************************************************************************
+        *
+        * REPONSE COLLECTION PREV VERSION
+        *
+        * ***************************************************************************** */
+
+
+
     public function getResponses(string $postUrl, string $type, array $knownIds): array
     {
         $opt_enabled = $this->options->get('mastodon.enabled', false);
@@ -346,7 +736,7 @@ class Mastodon
         return (!empty(array_intersect(array_column($responses, 'id'), $knownIds)));
     }
 
-    public function fetchResponseByType(string $postUrl, array $knownIds, string $type)
+    public function fetchResponseByTypeORIG(string $postUrl, array $knownIds, string $type)
     {
         switch ($type) {
             case 'like-of':

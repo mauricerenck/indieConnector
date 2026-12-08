@@ -154,8 +154,7 @@ class IndieConnectorDatabase
             }
 
             $query = sprintf(
-                'INSERT INTO %s (%s) VALUES (%s)
-             ON CONFLICT (%s) DO UPDATE SET %s',
+                'INSERT INTO %s (%s) VALUES (%s) ON CONFLICT (%s) DO UPDATE SET %s',
                 $table,
                 $columns,
                 $placeholders,

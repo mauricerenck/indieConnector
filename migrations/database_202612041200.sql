@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS webmentions_sent (
     target_avatar TEXT,
     source_url TEXT,
     status TEXT,
-    updates int DEFAULT '1',
+    updates INT DEFAULT '1',
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
@@ -56,9 +56,19 @@ status TEXT,
 sent_date TEXT DEFAULT CURRENT_TIMESTAMP,
 schedule_date TEXT,
 last_fetched TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+fetch_retries INT DEFAULT '0',
 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
 updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
 PRIMARY KEY ("id"));
+
+CREATE TABLE IF NOT EXISTS mastodon_sync_state (
+    state_id TEXT NOT NULL,
+    post_id TEXT NOT NULL,
+    response_type TEXT NOT NULL,
+    last_count INTEGER NOT NULL DEFAULT 0,
+    last_full_sync INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (state_id)
+)
 
 CREATE TRIGGER wm_sent_increment_updates_after_update
 AFTER UPDATE ON webmentions_sent

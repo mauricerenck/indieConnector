@@ -301,6 +301,16 @@ class Bluesky
         }
     }
 
+    /**
+     * Returns a list of available response types for this service
+     *
+     * @return array
+     */
+    public function getResponseTypes(): array
+    {
+        return ['like-of', 'repost-of', 'mention-of', 'in-reply-to'];
+    }
+
     public function getResponses(string $did, string $type, array $knownIds)
     {
         if (!$this->enabled) {
