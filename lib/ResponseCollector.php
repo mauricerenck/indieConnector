@@ -44,50 +44,6 @@ class ResponseCollector
         $this->queueLimit = $queueLimit ?? option('mauricerenck.indieConnector.responses.queue.limit', 50);
     }
 
-    // FIXME: das müsste weg können, alle urls werden jetzt sowieso in db gespeichert
-    //     public function registerPostUrl(string $pageUuid, string $postUrl, string $postType): void
-    //     {
-    //         if (!$this->isEnabled()) {
-    //             return;
-    //         }
-    //
-    //         if ($postType === 'bluesky') {
-    //             $postUrl = $this->bluesky->getUrlFromDid($postUrl);
-    //         }
-    //
-    //         $existingPostUrls = $this->indieDb->select(
-    //             table: 'external_post_urls',
-    //             fields: ['id'],
-    //             where: 'WHERE page_uuid = "' . $pageUuid . '" AND post_type = "' . $postType . '"'
-    //         );
-    //
-    //         if ($existingPostUrls->count() === 0) {
-    //             $id = Uuid::generate();
-    //
-    //             $this->indieDb->insert(
-    //                 table: 'external_post_urls',
-    //                 values: [
-    //                     'id' => $id,
-    //                     'page_uuid' => $pageUuid,
-    //                     'post_url' => $postUrl,
-    //                     'post_type' => $postType,
-    //                     'last_fetched' => '1',
-    //                 ]
-    //             );
-    //
-    //             return;
-    //         }
-    //
-    //         foreach ($existingPostUrls->toArray() as $existingPostUrl) {
-    //             $this->indieDb->update(
-    //                 table: 'external_post_urls',
-    //                 values: ['post_url' => $postUrl, 'last_fetched' => '1'],
-    //                 where: 'id = :id AND page_uuid = :page_uuid AND post_type = :post_type',
-    //                 bindings: ['id' => $existingPostUrl->id, 'page_uuid' => $pageUuid, 'post_type' => $postType]
-    //             );
-    //         }
-    //     }
-
     public function collectNewResponses()
     {
         $countPostUrls = 0;
@@ -154,36 +110,81 @@ class ResponseCollector
         ];
     }
 
-    public function getPostUrlMetrics()
+    public function getResponseMetrics()
     {
-        $postUrls = $this->getPostUrlMetricsDbResult();
+        $posts = $this->indieDb->select(
+            table: 'posts_sent',
+            fields: ['COUNT(id) as posts']
+        );
 
-        if (!$postUrls || $postUrls->count() === 0) {
-            return [
-                'total' => 0,
-                'mastodon' => 0,
-                'bluesky' => 0,
-                'due' => 0
-            ];
+        $responses = $this->indieDb->select(
+            table: 'responses',
+            fields: ['COUNT(id) as responses']
+        );
+
+        $lastSyncMastodon = $this->indieDb->select(
+            table: 'mastodon_sync_state',
+            fields: ['last_full_sync'],
+            order: 'ORDER BY last_full_sync DESC'
+        );
+
+        $lastSyncBluesky = $this->indieDb->select(
+            table: 'bluesky_sync_state',
+            fields: ['last_full_sync'],
+            order: 'ORDER BY last_full_sync DESC'
+        );
+
+        FlowDebug::step('ResponseCollector', '', 'getResponseMetrics', 'info', 'sync dates', [$lastSyncMastodon, $lastSyncBluesky]);
+
+        $lastSyncTime = 0;
+        if ($lastSyncMastodon !== false) {
+            $lastSyncTime =  strtotime($lastSyncMastodon->first()->last_full_sync());
+            FlowDebug::step('ResponseCollector', '', 'getResponseMetrics', 'info', '$lastSyncMastodon', [$lastSyncTime]);
         }
 
-        $mastodonUrls = $postUrls->filterBy('post_type', 'mastodon')->first(); // we only get one resultset here, so we use first()
-        $blueskyUrls = $postUrls->filterBy('post_type', 'bluesky')->first(); // we only get one resultset here, so we use first()
+        if ($lastSyncBluesky !== false) {
+            $unixtime =  strtotime($lastSyncMastodon->first()->last_full_sync());
 
-        $mastodonUrlCount = $mastodonUrls ? $mastodonUrls->urls : 0;
-        $blueskyUrlCount = $blueskyUrls ? $blueskyUrls->urls : 0;
+            if ($unixtime > $lastSyncTime) {
+                $lastSyncTime = $unixtime;
+            }
+        }
 
-        $dueUrls = $this->getPostUrlMetricsDueUrlDbResult();
+        $services = $this->options->get('servicesConfig');
+        $registeredServices = 0;
+        $serviceList = [];
+        foreach ($services as $service) {
+            if ($this->options->get($service['name'] . '.enabled', false) === true) {
+                $registeredServices++;
+                $serviceList[] = $service['label'];
+            }
+        }
 
-        $dueUrls = $dueUrls->first();
-        $dueUrlsCount = $dueUrls ? $dueUrls->urls : 0;
+        $lastSyncDateString = ($lastSyncTime === 0) ? '0' : date('U', $lastSyncTime);
+        $registeredPosts = ($posts === false) ? 0 : $posts->first()->posts();
+        $registeredResponses = ($responses === false) ? 0 : $responses->first()->responses();
+        $registeredResponses = ($responses === false) ? 0 : $responses->first()->responses();
 
         return [
-            'total' => $mastodonUrlCount + $blueskyUrlCount,
-            'mastodon' => $mastodonUrlCount,
-            'bluesky' => $blueskyUrlCount,
-            'due' => $dueUrlsCount,
+            'registeredServices' => $registeredServices,
+            'registeredServicesLabels' => implode(' & ', $serviceList),
+            'registeredPosts' => $registeredPosts,
+            'registeredResponses' => $registeredResponses,
+            'lastSync' => $lastSyncDateString,
+            'hasSynced' => $lastSyncDateString !== '0',
         ];
+    }
+
+    public function getResponsesForPost(string $postId): array
+    {
+        $responses = $this->indieDb->select(
+            table: 'responses',
+            fields: ['*'],
+            where: 'post_id = :postId',
+            bindings: ['postId' => $postId]
+        );
+
+        return $responses !== false ? $responses->toArray() : [];
     }
 
     // public function parseResponses(string $postUrls, string $service)
@@ -209,7 +210,7 @@ class ResponseCollector
         );
 
         foreach ($serviceClass->getResponseTypes() as $responseType) {
-
+            FlowDebug::step('ResponseCollector', $post->post_url(), 'parseResponses', 'info', 'response type', $responseType);
             $storedResponsesByType = $storedResponses !== false ? $storedResponses->filterBy('response_type', $responseType) : false;
             $knownResponseIds = $storedResponsesByType !== false ? array_column($storedResponsesByType->toArray(), 'external_id') : [];
             $responses = $serviceClass->fetchResponseByType($post->post_url(), $knownResponseIds, $responseType);
@@ -217,11 +218,11 @@ class ResponseCollector
             FlowDebug::step('ResponseCollector', $post->post_url(), 'parseResponses', 'info', 'fetched responses', [$knownResponseIds, $responses, $numberOfResponses]);
 
             if ($numberOfResponses === 0) {
-                return; // FIXME
+                continue; // FIXME
             }
 
             foreach ($responses['data'] as $response) {
-                FlowDebug::step('ResponseCollector', $post->post_url(), 'parseResponses', 'info', 'foreach', [$response]);
+                FlowDebug::step('ResponseCollector', $post->post_url(), 'parseResponses', 'info', 'foreach', [$post, $response]);
 
                 $uuid = Uuid::generate();
                 $this->indieDb->insert(
@@ -246,16 +247,16 @@ class ResponseCollector
                 );
             }
 
-            $stateId = "{$post->post_id()}_{$responseType}";
+            $stateId = "{$post->id()}_{$responseType}";
             $lastSync = date('c', time());
             $this->indieDb->upsert(
                 table: "{$service}_sync_state",
                 values: [
                     'state_id' => $stateId,
-                    'post_id' => $post->post_id(),
+                    'post_id' => $post->id(),
                     'response_type' => $responseType,
                     'last_count' => $numberOfResponses,
-                    'last_sync' => $lastSync
+                    'last_full_sync' => $lastSync
                 ],
                 uniqueField: 'state_id'
             );

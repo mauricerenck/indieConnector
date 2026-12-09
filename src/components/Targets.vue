@@ -77,10 +77,6 @@ export default {
                 })
         },
         dropdownOptions(row) {
-            if (row.isSource) {
-                return
-            }
-
             const entries = [
                 {
                     label: 'Open Page',

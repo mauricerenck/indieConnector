@@ -178,8 +178,8 @@ return [
             $request = kirby()->request();
             $data = $request->data();
 
-            $receiver = new Receiver();
-            if (!$receiver->hasValidSecret($data)) {
+            $utils = new Utils();
+            if (!$utils->hasValidSecret($data)) {
                 return new Response('Authentication failed', 'text/plain', 401);
             }
 
@@ -189,7 +189,7 @@ return [
                 return new Response('Feature is disabled', 'text/plain', 403);
             }
 
-            $collector->getDuePostUrls();
+            $collector->collectNewResponses();
 
             return new Response('OK', 204);
         },
@@ -233,6 +233,18 @@ return [
 
             $collector->markProcessed($processedIds);
 
+            return new Response('OK', 204);
+        },
+    ],
+    [
+        'pattern' => '(indieConnector|indieconnector)/mastodon/test',
+        'method' => 'GET',
+        'action' => function () {
+            $mastodon = new Mastodon();
+            $mastodon->fetchResponseByType('https://mastodon.online/@mauricerenck/117723286246688200', [], 'mention-of');
+            $mastodon->fetchResponseByType('https://mastodon.online/@mauricerenck/117723286246688200', [], 'in-reply-to');
+            $mastodon->fetchResponseByType('https://mastodon.online/@mauricerenck/117723286246688200', [], 'like-of');
+            $mastodon->fetchResponseByType('https://mastodon.online/@mauricerenck/117723286246688200', [], 'repost-of');
             return new Response('OK', 204);
         },
     ],

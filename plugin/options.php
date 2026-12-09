@@ -8,14 +8,16 @@ return  [
             'name' => 'mastodon',
             'label' => 'Mastodon',
             'icon' => 'mastodon',
-            'maxTextLength' => 500
+            'maxTextLength' => 500,
+            'collectResponses' => true,
         ],
         'bluesky' => [
-            'class' => mauricerenck\IndieConnector\Mastodon::class,
+            'class' => mauricerenck\IndieConnector\Bluesky::class,
             'name' => 'bluesky',
             'label' => 'Bluesky',
             'icon' => 'bluesky',
-            'maxTextLength' => 300
+            'maxTextLength' => 300,
+            'collectResponses' => true,
         ],
     ]
 ];

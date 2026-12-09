@@ -12,15 +12,18 @@ class PanelHandler
     private IndieConnectorDatabase $indieDb;
     protected OptionHandler $options;
     protected PostHandler $postHandler;
+    protected ResponseCollector $responseCollector;
 
     public function __construct(
         ?OptionHandler $options = null,
         ?PostHandler $postHandler = null,
+        ?ResponseCollector $responseCollector = null,
         ?IndieConnectorDatabase $indieDatabase = null,
     ) {
         $this->options = $options ?? new OptionHandler();
         $this->indieDb = $indieDatabase ?? new IndieConnectorDatabase();
         $this->postHandler = $postHandler ?? new PostHandler();
+        $this->responseCollector = $responseCollector ?? new ResponseCollector();
     }
 
     /**
@@ -491,5 +494,67 @@ class PanelHandler
             default:
                 return 'mention';
         }
+    }
+
+    public function getResponseStats()
+    {
+        $data = $this->responseCollector->getResponseMetrics();
+        FlowDebug::step('PanelHandler', '', 'getResponseStats', 'info', 'data', $data);
+
+        $stats = [
+            ['id' => 'services', 'value' => $data['registeredServices'], 'label' => 'Services', 'info' => $data['registeredServicesLabels']],
+            ['id' => 'posts', 'value' => $data['registeredPosts'], 'label' => 'Posts'],
+            ['id' => 'responses', 'value' => $data['registeredResponses'], 'label' => 'Responses'],
+        ];
+
+        if ($data['hasSynced'] === true) {
+            $stats[] = ['id' => 'date', 'value' => $data['lastSync'], 'label' => 'Last synced', 'info' => 'click to sync'];
+        } else {
+            $stats[] = ['id' => 'nodate', 'value' => 'Never', 'label' => 'Last synced', 'info' => 'click to sync'];
+        }
+
+        return $stats;
+    }
+
+    public function getPosts(): array
+    {
+        $posts = $this->postHandler->getFilteredPosts('status', PostOutgoingStatus::Sent->value);
+
+        if (is_null($posts)) {
+            return [];
+        }
+
+        $postList = [];
+        foreach ($posts as $post) {
+            $page = page('page://' . $post->page_uuid());
+            $pageTitle = !is_null($page) ? $page->title()->value() : 'Unknown';
+            $pagePanelUrl = !is_null($page) ? $page->panel()->url() : '#';
+            $pagePageUrl = !is_null($page) ? $page->url() : '#';
+
+            $responses = $this->indieDb->select(
+                table: 'responses',
+                fields: ['COUNT(id) as responses'],
+                where: 'post_id = :postId',
+                bindings: ['postId' => $post->id()]
+            );
+
+            $numResponses = $responses !== false ? $responses->first()->responses() : 0;
+
+            $entry = [
+                'id' => $post->id(),
+                'postService' => $post->post_service(),
+                'postContent' => $post->post_content() ?? '',
+                'postUrl' => $post->post_url(),
+                'pageTitle' => $pageTitle,
+                'pagePanelUrl' => $pagePanelUrl,
+                'pagePageUrl' => $pagePageUrl,
+                'sentDate' => $post->sent_date(),
+                'responses' => $numResponses
+            ];
+
+            $postList[] = $entry;
+        }
+
+        return $postList;
     }
 }

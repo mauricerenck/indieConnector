@@ -48,6 +48,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_webmentions_blocked_urls_url_direction
 CREATE TABLE IF NOT EXISTS posts_sent (
 id TEXT,
 page_uuid TEXT NOT NULL,
+external_id TEXT,
 post_url TEXT NOT NULL,
 post_service TEXT NOT NULL,
 post_content TEXT,

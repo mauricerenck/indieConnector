@@ -484,7 +484,7 @@ class Outbox
      * @param PostOutgoingStatus $status
      * @return void
      */
-    public function addPost(string $pageUuid, string $postContent, string $postUrl, string $postService, PostOutgoingStatus $status): void
+    public function addPost(string $pageUuid, string $externalId, string $postContent, string $postUrl, string $postService, PostOutgoingStatus $status): void
     {
         FlowDebug::step('outbox', $pageUuid, 'addPost', 'info', '', $postUrl);
 
@@ -500,6 +500,7 @@ class Outbox
             $this->indieDb->update(
                 table: 'posts_sent',
                 values: [
+                    'external_id' => $externalId,
                     'post_content' => $postContent,
                     'post_url' => $postUrl,
                     'status' => $status->value,
@@ -516,6 +517,7 @@ class Outbox
             table: 'posts_sent',
             values: [
                 'id' => $uuid,
+                'external_id' => $externalId,
                 'page_uuid' => $pageUuid,
                 'post_content' => $postContent,
                 'post_service' => $postService,
@@ -585,6 +587,29 @@ class Outbox
             return $posts;
         } catch (Exception $e) {
             FlowDebug::step('outbox', $pageUuid, 'getPosts', 'error', '', $e);
+            return null;
+        }
+    }
+
+    /**
+     * Gets all posts
+     *
+     * @return ?Collection
+     */
+    public function getAllPosts(): ?Collection
+    {
+        try {
+            FlowDebug::step('posts', '', 'getAllPosts', 'info');
+
+            $posts = $this->indieDb->select(
+                table: 'posts_sent',
+                fields: ['*']
+            );
+
+            FlowDebug::step('outbox', '', 'getPosts', 'info', 'posts', $posts);
+            return $posts;
+        } catch (Exception $e) {
+            FlowDebug::step('outbox', '', 'getPosts', 'error', '', $e);
             return null;
         }
     }

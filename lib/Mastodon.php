@@ -231,19 +231,19 @@ class Mastodon
         if ($type === 'like-of' || $type === 'repost-of') {
             $results = $this->fetchAccountList($host, $postId, $type);
             $responseData = $this->mapAccounts($results, $postUrl, $type, $knownIds);
-            FlowDebug::step('Mastodon', $postId, 'fetchAccountList', 'info', 'responseData', $responseData);
+            FlowDebug::step('Mastodon', $postId, 'fetchAccountList', 'info', 'mapAccounts', $responseData);
         }
 
         if ($type === 'mention-of') {
             $results = $this->fetchAccountList($host, $postId, $type);
             $responseData = $this->mapQuotes($results, $postUrl, $knownIds);
-            FlowDebug::step('Mastodon', $postId, 'fetchAccountList', 'info', 'responseData', $responseData);
+            FlowDebug::step('Mastodon', $postId, 'fetchAccountList', 'info', 'mapQuotes', $responseData);
         }
 
         if ($type === 'in-reply-to') {
             $results = $this->fetchContext($host, $postId);
             $responseData = $this->mapReplies($results, $postUrl, $postId, $knownIds);
-            FlowDebug::step('Mastodon', $postId, 'fetchAccountList', 'info', 'responseData', $responseData);
+            FlowDebug::step('Mastodon', $postId, 'fetchAccountList', 'info', 'mapReplies', $responseData);
         }
 
         return $responseData;
@@ -489,6 +489,7 @@ class Mastodon
             }
 
             if ($this->options->get('responses.nestedReplies', true) === false) {
+                FlowDebug::step('Mastodon', $reply['id'], 'mapReplies', 'info', 'nestedReplies', [$reply['in_reply_to_id'], $postId]);
                 if ($reply['in_reply_to_id'] !== $postId) {
                     continue;
                 }
@@ -520,6 +521,7 @@ class Mastodon
             // "erst Länge, dann String" sortierbar (kein (int)-Cast wegen ULIDs).
             'latestId' => 'FIXME',
             'data' => $responseData,
+            'removedIds' => array_values(array_diff($knownIds, array_column($replies, 'id'))),
         ];
     }
 
@@ -531,7 +533,7 @@ class Mastodon
 
             $headers = [
                 'Accept: application/json',
-                'User-Agent: IndieConnector/2 (+' . site()->url() . ')',
+                'User-Agent: IndieConnector/3 (+' . site()->url() . ')',
             ];
 
             // Only send tokens to own instance, never to external hosts.
@@ -560,7 +562,7 @@ class Mastodon
                 'link' => $response->headers()['link'] ?? null,
             ];
         } catch (Exception $e) {
-            FlowDebug::step('Mastodon', $host, 'apiGet', 'error', '', [$e]);
+            FlowDebug::step('Mastodon', $host, 'apiGet', 'error', '', [$e, 'https://' . $host . $path]);
             return [
                 'json' => [],
                 'link' => null,

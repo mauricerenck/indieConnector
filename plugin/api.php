@@ -37,7 +37,17 @@ return [
             'method' => 'POST',
             'action' => function () {
                 $collector = new ResponseCollector();
-                $results = $collector->getDuePostUrls();
+                $results = $collector->collectNewResponses();
+
+                return new Response(json_encode($results), 'application/json');
+            },
+        ],
+        [
+            'pattern' => 'indieconnector/responses/drawer/(:any)',
+            'method' => 'GET',
+            'action' => function ($postId) {
+                $collector = new ResponseCollector();
+                $results = $collector->getResponsesForPost($postId);
 
                 return new Response(json_encode($results), 'application/json');
             },

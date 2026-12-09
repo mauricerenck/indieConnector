@@ -215,6 +215,23 @@ class PostHandler
         return $post->first();
     }
 
+    /**
+     * Returns all sent posts
+     *
+     * @return mixed
+     */
+    public function getFilteredPosts(string $field, mixed $value): mixed
+    {
+        $posts = $this->outbox->getAllPosts();
+        $results = $posts->filterBy($field, $value);
+
+        if (!$results || $results->count() === 0) {
+            return null;
+        }
+
+        return $results;
+    }
+
 
     /**
      * Stores the data if a post has been created on a sevice
@@ -232,6 +249,7 @@ class PostHandler
 
         $this->outbox->addPost(
             pageUuid: $pageUuid,
+            externalId: $postData['id'],
             postContent: $postData['text'],
             postUrl: $postData['uri'],
             postService: $postData['target'],

@@ -1,17 +1,8 @@
 <template>
     <k-panel-inside>
-        <div class="k-webmentions-queue-view">
-            <k-header>IndieConnector</k-header>
-            <k-tabs
-                tab="queue"
-                :tabs="[
-                    { name: 'webmentions', label: 'Webmentions', link: '/webmentions' },
-                    { name: 'queue', label: 'Queues', link: '/webmentions/queue', badge: itemsInQueue },
-                    { name: 'status', label: 'Status', link: '/webmentions/status' },
-                ]"
-                theme="warning"
-            />
+        <TabNavigation activeTab="queue" :queuesDisabled="false" :itemsInQueue="2000" />
 
+        <div class="k-webmentions-queue-view">
             <QueueList :queuedItems="queuedItems" v-if="!disabled" />
             <ResponseList :responses="responses" :limit="responses.limit" v-if="responses.enabled" />
         </div>

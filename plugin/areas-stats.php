@@ -28,7 +28,7 @@ return function () {
                         'targets' => [],
                         'sources' => [],
                         'sent' => [],
-                        'itemsInQueue' => $itemsInQueue ?? 0
+                        'itemsInQueue' => $itemsInQueue ?? 0 // FIXME
                     ];
 
                     $computedProps = $panelHandler->getWebmentionProps($year, $month);
@@ -110,8 +110,83 @@ return function () {
                 },
             ],
             [
+                'pattern' => ['indieconnector/responses'],
+                'action' => function () {
+                    $panelHandler = new PanelHandler();
+                    $stats = $panelHandler->getResponseStats();
+                    $posts = $panelHandler->getPosts();
+
+                    return [
+                        'component' => 'k-webmentions-responses-view',
+                        'title' => 'Responses',
+                        'props' => [
+                            'disabled' => false,
+                            'itemsInQueue' => $itemsInQueue ?? 0,
+                            'queuedItems' => [],
+                            'responses' => [
+                                'limit' => option('mauricerenck.indieConnector.responses.limit', 10),
+                                'stats' => $stats,
+                            ],
+                            'posts' => $posts,
+                        ],
+                    ];
+
+
+                    $responseCollector = new ResponseCollector();
+                    $queueHandler = new QueueHandler();
+
+                    $queuedItems = $queueHandler->getQueuedItems(limit: 0, includeFailed: true);
+                    $itemsInQueue = $queuedItems->count();
+
+                    $urlCounts = $responseCollector->getPostUrlMetrics();
+
+                    return [
+                        'component' => 'k-webmentions-queue-view',
+                        'title' => 'Queue',
+                        'props' => [
+                            'disabled' => !$queueHandler->queueEnabled(),
+                            'itemsInQueue' => $itemsInQueue ?? 0,
+                            'queuedItems' => $queuedItems->toArray(),
+                            'responses' => [
+                                'enabled' => $responseCollector->isEnabled(),
+                                'limit' => option('mauricerenck.indieConnector.responses.limit', 10),
+                                'urls' => [
+                                    'total' => $urlCounts['total'],
+                                    'due' => $urlCounts['due'],
+                                    'mastodon' => $urlCounts['mastodon'],
+                                    'bluesky' => $urlCounts['bluesky'],
+                                ],
+                            ],
+                        ],
+                    ];
+                }
+            ],
+            [
                 'pattern' => ['indieconnector/queue'],
                 'action' => function () {
+                    $panelHandler = new PanelHandler();
+
+                    return [
+                        'component' => 'k-webmentions-queue-view',
+                        'title' => 'Queue',
+                        'props' => [
+                            'disabled' => false,
+                            'itemsInQueue' => $itemsInQueue ?? 0,
+                            'queuedItems' => [],
+                            'responses' => [
+                                'enabled' => false,
+                                'limit' => option('mauricerenck.indieConnector.responses.limit', 10),
+                                'urls' => [
+                                    'total' => 0,
+                                    'due' => 0,
+                                    'mastodon' => 0,
+                                    'bluesky' => 0,
+                                ],
+                            ],
+                        ],
+                    ];
+
+
                     $responseCollector = new ResponseCollector();
                     $queueHandler = new QueueHandler();
 

@@ -1,17 +1,8 @@
 <template>
     <k-panel-inside>
-        <div class="k-webmentions-view">
-            <k-header>IndieConnector</k-header>
-            <k-tabs
-                tab="webmentions"
-                :tabs="[
-                    { name: 'webmentions', label: 'Webmentions', link: '/webmentions' },
-                    { name: 'queue', label: 'Queues', link: '/webmentions/queue', badge: itemsInQueue },
-                    { name: 'status', label: 'Status', link: '/webmentions/status' },
-                ]"
-                theme="warning"
-            />
+        <TabNavigation activeTab="webmentions" :queuesDisabled="false" :itemsInQueue="2000" />
 
+        <div class="k-indieconnector-view">
             <div class="prev-next">
                 <button class="k-link k-button" v-on:click="goToPrevMonth"><k-icon type="angle-left" /></button>
                 {{ month }} / {{ year }}
@@ -41,6 +32,7 @@ export default {
         authors: Array,
         sent: Array,
         itemsInQueue: Number,
+        queuesDisabled: Boolean,
     },
     data() {
         return {
@@ -69,7 +61,7 @@ export default {
 </script>
 
 <style lang="css">
-.k-webmentions-view {
+.k-indieconnector-view {
     .wrapper {
         background: #fff;
         box-shadow: var(--box-shadow-item);
