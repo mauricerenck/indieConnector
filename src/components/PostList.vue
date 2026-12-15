@@ -4,11 +4,12 @@
 
         <k-table
             :columns="{
-                postService: { label: 'Service', type: 'html', width: '60px', align: 'center' },
+                postServiceIcon: { label: 'Service', type: 'html', width: '60px', align: 'center' },
                 pageTitle: { label: 'Page' },
                 postContent: { label: 'Post' },
-                postDate: { label: 'Sent' },
-                responses: { label: 'Responses', type: 'number', align: 'center' },
+                postDate: { label: 'Sent', align: 'right' },
+                responses: { label: 'Responses', type: 'number', width: '100px', align: 'right' },
+                active: { label: 'Collecting', type: 'html', width: '60px', align: 'center' },
             }"
             :index="false"
             :rows="postList"
@@ -49,10 +50,21 @@ export default {
             const entries = [
                 {
                     label: 'Show responses',
-                    icon: 'open',
+                    icon: 'chat',
                     click: () => this.showPostDetails(row.id),
                 },
+                {
+                    label: 'Manage responses',
+                    icon: 'dashboard',
+                    click: () => this.showPostManger(row.id),
+                },
                 '-',
+                {
+                    label: `Show on ${row.postService}`,
+                    icon: 'open',
+                    link: row.postUrl,
+                    target: '_blank',
+                },
                 {
                     label: 'Open Page',
                     icon: 'open',
@@ -74,25 +86,20 @@ export default {
                 component: 'post-drawer',
                 props: {
                     icon: post.postService,
-                    title: 'Post',
+                    title: 'Responses',
                     post: post,
                 },
-                on: {
-                    submit: () => {
-                        // if (this.markRelatedComment) {
-                        //     this.removeMarkedComment()
-                        // }
-                    },
-                    cancel: () => {
-                        // if (this.markRelatedComment) {
-                        //     this.removeMarkedComment()
-                        // }
-                    },
-                    close: () => {
-                        // if (this.markRelatedComment) {
-                        //     this.removeMarkedComment()
-                        // }
-                    },
+            })
+        },
+        showPostManger(id) {
+            const post = this.posts.find(post => post.id === id)
+
+            panel.drawer.open({
+                component: 'post-management-drawer',
+                props: {
+                    icon: post.postService,
+                    title: 'Post Manager',
+                    post: post,
                 },
             })
         },
@@ -165,13 +172,19 @@ export default {
             return this.posts.map(post => {
                 return {
                     id: post.id,
-                    postService: this.renderIcon(post.postService, 'service-icon'),
-                    postContent: post.postContent,
+                    postServiceIcon: this.renderIcon(post.postService, 'service-icon'),
+                    postService: post.postService,
+                    postContent: this.$helper.string.stripHTML(post.postContent),
                     postDate: this.$library.dayjs(post.sentDate).format('D.M.YYYY H:m'),
+                    postUrl: post.postUrl,
                     pageTitle: post.pageTitle,
                     pagePanelUrl: post.pagePanelUrl,
                     pagePageUrl: post.pagePageUrl,
                     responses: post.responses,
+                    active:
+                        post.active == 1
+                            ? this.renderIcon('success', 'status-icon')
+                            : this.renderIcon('blocked', 'status-icon'),
                 }
             })
         },
@@ -183,6 +196,11 @@ export default {
     .service-icon {
         width: 25px;
         height: 25px;
+        color: light-dark(var(--color-gray-700), var(--color-gray-250));
+    }
+    .status-icon {
+        width: 20px;
+        height: 20px;
         color: light-dark(var(--color-gray-700), var(--color-gray-250));
     }
 }

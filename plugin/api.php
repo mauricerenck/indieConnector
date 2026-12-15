@@ -33,6 +33,19 @@ return [
             },
         ],
         [
+            'pattern' => 'indieconnector/responses/togglePause',
+            'method' => 'POST',
+            'action' => function () {
+                $postHandler = new PostHandler();
+
+                $activeState = get('activeState');
+                $postId = get('postId');
+
+                $postHandler->setPostActiveState($activeState, $postId);
+                return new Response(json_encode(''), 'application/json');
+            },
+        ],
+        [
             'pattern' => 'indieconnector/responses/fill-queue',
             'method' => 'POST',
             'action' => function () {

@@ -2,6 +2,8 @@
 
 namespace mauricerenck\IndieConnector;
 
+use Kirby\Toolkit\Str;
+
 use Exception;
 
 return [
@@ -103,6 +105,106 @@ return [
             } catch (\Exception $e) {
                 return throw new Exception('Failed to send webmentions: ' . $e->getMessage());
             }
+        },
+    ],
+    'icReplyToPost/(:any)/(:any)' => [
+        'load' => function (string $service, string $replyToId) {
+            $serviceConfigs = PluginOptions::get('servicesConfig');
+            $textMaxLength = $serviceConfigs[$service]['maxTextLength'];
+
+            $responseCollector = new ResponseCollector();
+            $posts = $responseCollector->getResponsesByExternalId($replyToId);
+
+            if (is_null($posts)) {
+                return false;
+            }
+
+            $post = $posts->first();
+            $postContent = Str::unhtml($post->response_content);
+
+            return [
+                'component' => 'k-form-dialog',
+                'props' => [
+                    'size' => 'medium',
+                    'fields' => [
+                        'replyText' => [
+                            'label' => "{$post->source_name} (@{$post->source_handle})",
+                            'type' => 'info',
+                            'theme' => 'text',
+                            'text' => $postContent
+                        ],
+                        'postText' => [
+                            'label' => "Your reply on {$service}",
+                            'type' => 'textarea',
+                            'buttons' => false,
+                            'size' => 'small',
+                            'maxlength' => $textMaxLength,
+                            'required' => true,
+                        ],
+                    ],
+                    'submitButton' => [
+                        'icon' =>  'share',
+                        'text' => 'Send',
+                        'theme' =>  'green'
+                    ],
+                ],
+            ];
+        },
+        'submit' => function ($service, $replyToId) {
+            $postText = get('postText', null);
+
+            if (is_null($postText)) {
+                return false;
+            }
+
+            $postHandler = new PostHandler();
+            $postHandler->replyToPost($replyToId, $postText, $service);
+
+
+            return true;
+        },
+    ],
+    'icMuteResponse/(:any)' => [
+        'load' => function (string $responseId) {
+            return [
+                'component' => 'k-text-dialog',
+                'props' => [
+                    'size' => 'medium',
+                    'text' => "Do you really want to mute this response? It will no longer be visible.",
+                    'theme' => 'negative'
+                ],
+            ];
+        },
+        'submit' => function (string $responseId) {
+            $responseCollector = new ResponseCollector();
+            return $responseCollector->muteResponse($responseId);
+        },
+    ],
+    'icBlockProfile' => [
+        'load' => function () {
+            $profileUrl = kirby()->request()->query()->get('profileUrl');
+            return [
+                'component' => 'k-form-dialog',
+                'props' => [
+                    'size' => 'small',
+                    'text' => "Do you really want to block this user? You will no longer receive responses, and all the users' responses will be muted.",
+                    'theme' => 'negative',
+                    'fields' => [
+                        'profileUrl' => [
+                            'type' => 'hidden',
+                        ],
+                    ],
+                    'value' => [
+                        'profileUrl' => $profileUrl,
+                    ],
+                ],
+
+            ];
+        },
+        'submit' => function () {
+            $profileUrl = get('profileUrl');
+            $responseCollector = new ResponseCollector();
+            return $responseCollector->blockProfile($profileUrl);
         },
     ],
 ];

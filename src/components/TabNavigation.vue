@@ -16,11 +16,6 @@ export default {
         tabList() {
             const tabs = [{ name: 'webmentions', label: 'Webmentions', link: '/indieconnector' }]
             tabs.push({ name: 'responses', label: 'Responses', link: '/indieconnector/responses' })
-
-            if (this.queuesDisabled === false) {
-                tabs.push({ name: 'queue', label: 'Queues', link: '/indieconnector/queue', badge: this.itemsInQueue })
-            }
-
             tabs.push({ name: 'status', label: 'Status', link: '/indieconnector/config' })
 
             return tabs

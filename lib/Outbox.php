@@ -522,44 +522,27 @@ class Outbox
                 'post_content' => $postContent,
                 'post_service' => $postService,
                 'post_url' => $postUrl,
+                'last_fetched' => 0,
                 'active' => true,
                 'status' => $status->value,
             ]
         );
     }
 
-    /**
-     * Updates a post URL in the outbox
-     *
-     * @param string $pageUuid the uuid->id() of the page
-     * @param string $postUrl the full URL of the post
-     * @param string $postService mastodon or bluesky
-     * @return void
-     */
-    public function updatePostUrl(string $pageUuid, string $postUrl, string $postService): void
+
+    public function setPostActiveState(bool $activeState, string $postId): void
     {
-        FlowDebug::step('outbox', $pageUuid, 'updatePostUrl', 'info', '', $postUrl);
-
-        $existingPost = null;
-        $existingPosts = $this->getPosts($pageUuid);
-        if (is_null($existingPosts) === false) {
-            $existingPost = $existingPosts->filterBy('post_service', $postService)->first();
-        }
-
-        FlowDebug::step('outbox', $pageUuid, 'addPost', 'info', '$existingPost', $existingPost);
-
-        if (is_null($existingPost) === false) {
+        try {
             $this->indieDb->update(
-                table: 'posts_sent',
+                table: "posts_sent",
                 values: [
-                    'post_url' => $postUrl,
-                    'status' => PostOutgoingStatus::Sent->value,
+                    'active' => $activeState ? 1 : 0,
                 ],
                 where: 'id = :postId',
-                bindings: ['postId' => $existingPost->id]
+                bindings: ['postId' => $postId]
             );
-
-            return;
+        } catch (Exception $e) {
+            FlowDebug::step('outbox', $postId, 'setPostActiveState', 'error', '', $e);
         }
     }
 

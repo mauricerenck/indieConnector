@@ -549,7 +549,9 @@ class PanelHandler
                 'pagePanelUrl' => $pagePanelUrl,
                 'pagePageUrl' => $pagePageUrl,
                 'sentDate' => $post->sent_date(),
-                'responses' => $numResponses
+                'responses' => $numResponses,
+                'active' => $post->active() == 1,
+                'externalId' => $post->external_id()
             ];
 
             $postList[] = $entry;

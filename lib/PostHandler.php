@@ -86,6 +86,8 @@ class PostHandler
      * Creates posts for all configured services
      *
      * @param Page $page
+     * @param string $service
+     * @param string $postText
      * @return void
      */
     public function sendOrSchedulePost(Page $page, string $service, string $postText): void
@@ -112,6 +114,7 @@ class PostHandler
                     postService: $service,
                     postContent: $postText,
                     postUrl: '',
+                    externalId: '',
                     status: PostOutgoingStatus::Scheduled
                 );
 
@@ -146,18 +149,63 @@ class PostHandler
         }
     }
 
-    public function setPostUrlFromPanel(Page $page, string $postUrl, string $service)
+    /**
+     * Reply to a post
+     *
+     * @param string $replyToId
+     * @param string $postText
+     * @param string $service
+     * @return void
+     */
+    public function replyToPost(string $replyToId, string $postText, string $service): void
     {
+        FlowDebug::step('posts', '', 'replyToPost', 'info', '', [$replyToId,  $service,  $postText]);
+        try {
+            if ($this->options->get($service . '.enabled', false) === false) {
+                return;
+            }
+
+            $serviceConfigs = $this->options->get('servicesConfig');
+            $class = $serviceConfigs[$service]['class'];
+            $serviceClass = new $class();
+
+            $serviceClass->replyToPost(
+                replyToId: $replyToId,
+                postText: $postText,
+            );
+        } catch (Exception $e) {
+            FlowDebug::step('posts', '', 'replyToPost', 'error', '', $e);
+            return;
+        }
+    }
+
+    public function addPostFromService(Page $page, string $postUrl, string $service)
+    {
+        FlowDebug::step('PostHandler', '', 'addPostFromService', 'info', '', [$page, $postUrl, $service]);
         // only set if service is enabled
         if ($this->options->get($service . '.enabled', false) === false) {
             return;
         }
 
-        $this->outbox->updatePostUrl(
+        $serviceConfigs = $this->options->get('servicesConfig');
+        $class = $serviceConfigs[$service]['class'];
+        $serviceClass = new $class();
+
+        $postData = $serviceClass->getPost(postUrl: $postUrl);
+
+        $this->outbox->addPost(
             pageUuid: $page->uuid()->id(),
+            externalId: $postData['id'],
+            postContent: $postData['content'],
             postUrl: $postUrl,
-            postService: $service
+            postService: $service,
+            status: PostOutgoingStatus::Sent
         );
+    }
+
+    public function setPostActiveState(bool $activeState, string $postId): void
+    {
+        $this->outbox->setPostActiveState($activeState, $postId);
     }
 
     /**

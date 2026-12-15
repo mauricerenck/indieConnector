@@ -2,6 +2,7 @@
 
 namespace mauricerenck\IndieConnector;
 
+use Kirby\Toolkit\Collection;
 use Kirby\Uuid\Uuid;
 use Kirby\Toolkit\Str;
 
@@ -10,6 +11,7 @@ enum PostIncomingStatus: string
     case Received = 'RECEIVED';
     case Failed = 'FAILED';
     case Aborted = 'ABORTED';
+    case Muted = 'MUTED';
 }
 
 class ResponseCollector
@@ -44,11 +46,13 @@ class ResponseCollector
         $this->queueLimit = $queueLimit ?? option('mauricerenck.indieConnector.responses.queue.limit', 50);
     }
 
-    public function collectNewResponses()
+    /**
+     * Collects all new responses
+     *
+     * @return void
+     */
+    public function collectNewResponses(): void
     {
-        $countPostUrls = 0;
-        $countResponses = 0;
-
         $currentTimestamp = time();
         $timeToFetchAfter = $currentTimestamp - $this->options->get('responses.ttl', 60) * 60;
 
@@ -61,10 +65,7 @@ class ResponseCollector
         );
 
         if ($posts === false || $posts->count() === 0) {
-            return [
-                'urls' => 0,
-                'responses' => 0
-            ];
+            return;
         }
 
         foreach ($this->services as $service) {
@@ -76,41 +77,20 @@ class ResponseCollector
             $serviceClass = new $class();
 
             $servicePosts = $posts->filterBy('post_service', $service['name']);
-
             foreach ($servicePosts as $post) {
-                $result = $this->parseResponses($post, $serviceClass, $service['name']);
+                $this->collectResponsesOfService($post, $serviceClass, $service['name']);
             }
         }
 
-        return [];
-
-        foreach ($posts as $post) {
-            $result = $this->parseResponses($post);
-            if (!is_null($result)) {
-                $countResponses += $result['responses'];
-                $countPostUrls += $result['urls'];
-            }
-        }
-
-        $services = ['mastodon', 'bluesky'];
-        foreach ($services as $service) {
-            $servicePostUrls = $postUrls->filterBy('post_service', $service)->first(); // we only get one resultset here, so we use first()
-            if (!is_null($servicePostUrls)) {
-                $result = $this->parseResponses($servicePostUrls->post_urls, $service);
-                if (!is_null($result)) {
-                    $countResponses += $result['responses'];
-                    $countPostUrls += $result['urls'];
-                }
-            }
-        }
-
-        return [
-            'urls' => $countPostUrls,
-            'responses' => $countResponses
-        ];
+        return;
     }
 
-    public function getResponseMetrics()
+    /**
+     * Returns post metrics for the panel view
+     *
+     * @return array
+     */
+    public function getResponseMetrics(): array
     {
         $posts = $this->indieDb->select(
             table: 'posts_sent',
@@ -137,12 +117,12 @@ class ResponseCollector
         FlowDebug::step('ResponseCollector', '', 'getResponseMetrics', 'info', 'sync dates', [$lastSyncMastodon, $lastSyncBluesky]);
 
         $lastSyncTime = 0;
-        if ($lastSyncMastodon !== false) {
+        if ($lastSyncMastodon !== false && $lastSyncMastodon->count() > 0) {
             $lastSyncTime =  strtotime($lastSyncMastodon->first()->last_full_sync());
             FlowDebug::step('ResponseCollector', '', 'getResponseMetrics', 'info', '$lastSyncMastodon', [$lastSyncTime]);
         }
 
-        if ($lastSyncBluesky !== false) {
+        if ($lastSyncBluesky !== false && $lastSyncMastodon->count() > 0) {
             $unixtime =  strtotime($lastSyncMastodon->first()->last_full_sync());
 
             if ($unixtime > $lastSyncTime) {
@@ -175,6 +155,12 @@ class ResponseCollector
         ];
     }
 
+    /**
+     * Fetches all stored responses for a single post
+     *
+     * @param string $postId
+     * @return array
+     */
     public function getResponsesForPost(string $postId): array
     {
         $responses = $this->indieDb->select(
@@ -187,19 +173,79 @@ class ResponseCollector
         return $responses !== false ? $responses->toArray() : [];
     }
 
-    // public function parseResponses(string $postUrls, string $service)
-    public function parseResponses(mixed $post, mixed $serviceClass, string $service)
+    /**
+     * Get a single response by its external id given by the service
+     *
+     * @param string $externalId
+     * @return ?Collection
+     */
+    public function getResponsesByExternalId(string $externalId): ?Collection
     {
-        // if (empty($post)) {
-        //     return [
-        //         'urls' => 0,
-        //         'responses' => 0
-        //     ];
-        // }
+        $responses = $this->indieDb->select(
+            table: 'responses',
+            fields: ['*'],
+            where: 'external_id = :externalId',
+            bindings: ['externalId' => $externalId]
+        );
 
+        return $responses !== false ? $responses : null;
+    }
+
+    /**
+     * Mutes a single response
+     *
+     * Responses are not deleted, so they are not picked up again
+     * @param string $responseId
+     * @return bool
+     */
+    public function muteResponse(string $responseId): bool
+    {
+        return $this->indieDb->update(
+            table: 'responses',
+            values: ['status' => PostIncomingStatus::Muted->value],
+            where: 'id = :responseId',
+            bindings: ['responseId' => $responseId]
+        );
+    }
+
+    /**
+     * Blocks a user by its profile URL
+     *
+     * Mutes all existing responses
+     * @param string $profileUrl
+     * @return bool
+     */
+    public function blockProfile(string $profileUrl): bool
+    {
+        $blockResult = $this->indieDb->upsert(
+            table: 'responses_blocked_profiles',
+            values: ['url' => $profileUrl],
+            uniqueField: 'url'
+        );
+
+        $this->indieDb->update(
+            table: 'responses',
+            values: ['status' => PostIncomingStatus::Muted->value],
+            where: 'source_profile_url = :profileUrl',
+            bindings: ['profileUrl' => $profileUrl]
+        );
+
+        return $blockResult;
+    }
+
+    /**
+     * Fetches all responses for a post and stores them
+     *
+     * @param mixed $post
+     * @param mixed $serviceClass
+     * @param string $service
+     * @return void
+     */
+    public function collectResponsesOfService(mixed $post, mixed $serviceClass, string $service): void
+    {
         if (!$serviceClass->postExists($post->post_url())) {
             $this->increaseFailCount($post);
-            return; // FIXME
+            return;
         }
 
         $storedResponses = $this->indieDb->select(
@@ -209,26 +255,63 @@ class ResponseCollector
             bindings: ['postId' => $post->id()]
         );
 
+        $blockedProfiles = $this->indieDb->select(
+            table: 'responses_blocked_profiles',
+            fields: ['url']
+        );
+        $blockedProfileUrls = $blockedProfiles !== false ?  array_column($blockedProfiles->toArray(), 'url') : [];
+
+
+        $syncStats = $this->indieDb->select(
+            table: "{$service}_sync_state",
+            fields: ['*'],
+            where: 'post_id = :postId',
+            bindings: ['postId' => $post->id()],
+        );
+
         foreach ($serviceClass->getResponseTypes() as $responseType) {
-            FlowDebug::step('ResponseCollector', $post->post_url(), 'parseResponses', 'info', 'response type', $responseType);
-            $storedResponsesByType = $storedResponses !== false ? $storedResponses->filterBy('response_type', $responseType) : false;
-            $knownResponseIds = $storedResponsesByType !== false ? array_column($storedResponsesByType->toArray(), 'external_id') : [];
-            $responses = $serviceClass->fetchResponseByType($post->post_url(), $knownResponseIds, $responseType);
+            // create array of known ids so we can ignore them
+            $storedResponsesByType = $storedResponses !== false
+                ? $storedResponses->filterBy('response_type', $responseType)
+                : false;
+
+            $knownResponseIds = $storedResponsesByType !== false
+                ? array_column($storedResponsesByType->toArray(), 'external_id')
+                : [];
+
+            // get the last sync state
+            $responseTypeSyncState = $syncStats !== false ? $syncStats->first() : false;
+            $responseTypeFieldName = str_replace('-', '_', $responseType);
+
+            $responsesByType = $serviceClass->fetchResponseByType(
+                postUrl: $post->post_url(),
+                knownIds: $knownResponseIds,
+                blockedProfiles: $blockedProfileUrls,
+                responseType: $responseType,
+                lastCount: $responseTypeSyncState ? $responseTypeSyncState->{$responseTypeFieldName}() : 0,
+                lastFullSync: $responseTypeSyncState ? $responseTypeSyncState->last_full_sync() : 0
+            );
+
+            $responses = $responsesByType['responses'];
             $numberOfResponses = count($responses);
-            FlowDebug::step('ResponseCollector', $post->post_url(), 'parseResponses', 'info', 'fetched responses', [$knownResponseIds, $responses, $numberOfResponses]);
+
+            $this->upsertSyncState(
+                postId: $post->id(),
+                service: $service,
+                responseType: $responseType,
+                count: $responsesByType['responseCount'],
+                fullSync: $numberOfResponses > 0
+            );
 
             if ($numberOfResponses === 0) {
-                continue; // FIXME
+                continue;
             }
 
             foreach ($responses['data'] as $response) {
-                FlowDebug::step('ResponseCollector', $post->post_url(), 'parseResponses', 'info', 'foreach', [$post, $response]);
-
-                $uuid = Uuid::generate();
                 $this->indieDb->insert(
                     table: 'responses',
                     values: [
-                        'id' => $uuid,
+                        'id' => Uuid::generate(),
                         'post_id' => $post->id(),
                         'external_id' => $response['externalId'],
                         'response_type' => $responseType,
@@ -246,65 +329,42 @@ class ResponseCollector
                     ]
                 );
             }
-
-            $stateId = "{$post->id()}_{$responseType}";
-            $lastSync = date('c', time());
-            $this->indieDb->upsert(
-                table: "{$service}_sync_state",
-                values: [
-                    'state_id' => $stateId,
-                    'post_id' => $post->id(),
-                    'response_type' => $responseType,
-                    'last_count' => $numberOfResponses,
-                    'last_full_sync' => $lastSync
-                ],
-                uniqueField: 'state_id'
-            );
         }
-
-        return; // FIXME
-
-        // get known responses
-        $postUrls = explode(',', $postUrls);
-        $lastResponses = $this->getLastResponsesFromDb($postUrls);
-
-        switch ($service) {
-            case 'bluesky':
-                $serviceClass = $this->bluesky;
-                break;
-            case 'mastodon':
-                $serviceClass = $this->mastodon;
-                break;
-            default:
-                return [
-                    'urls' => 0,
-                    'responses' => 0
-                ];
-        }
-
-        $cleanedPostUrls = $this->cleanPostUrls($postUrls, $serviceClass);
-        if (count($cleanedPostUrls['invalid']) > 0) {
-            $this->disablePostUrls($cleanedPostUrls['invalid']);
-        }
-
-        $count = 0;
-        $responseTypes = $service === 'mastodon' ? ['like-of', 'repost-of', 'in-reply-to'] : ['like-of', 'repost-of', 'mention-of', 'in-reply-to'];
-        foreach ($responseTypes as $type) {
-            $count += $this->fetchResponseByType(postUrls: $cleanedPostUrls['valid'], lastResponses: $lastResponses, type: $type, serviceClass: $serviceClass);
-        }
-
-        $this->updateLastFetched($postUrls);
-
-        return [
-            'urls' => count($postUrls),
-            'responses' => $count
-        ];
     }
 
-    public function fetchResponsesByType(mixed $post, string $type, Mastodon $serviceClass)
+    /**
+     * Updates or creates the sync states
+     *
+     * The sync states is used to determine if a sync is needed
+     * @param string $postId
+     * @param string $service
+     * @param string $responseType
+     * @param int $count
+     * @param bool $fullSync
+     * @return void
+     */
+    public function upsertSyncState(string $postId, string $service, string $responseType, int $count, bool $fullSync): void
     {
-        $serviceClass->fetchResponseByType($post->post_url(), [], $type);
+        $values = ['post_id' => $postId];
+
+        $responseType = str_replace('-', '_', $responseType);
+        $values[$responseType] = $count;
+
+        if ($fullSync) {
+            $values['last_full_sync'] = date('c', time());
+        }
+
+        $this->indieDb->upsert(
+            table: "{$service}_sync_state",
+            values: $values,
+            uniqueField: 'post_id'
+        );
     }
+
+    // public function fetchResponsesByType(mixed $post, string $type, Mastodon $serviceClass)
+    // {
+    //     $serviceClass->fetchResponseByType($post->post_url(), [], $type);
+    // }
 
     public function fetchResponseByType(array $postUrls, $lastResponses, string $type, $serviceClass)
     {

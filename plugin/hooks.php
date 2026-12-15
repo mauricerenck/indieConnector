@@ -26,17 +26,17 @@ return [
         }
 
         $postHandler = new PostHandler();
-        foreach ($servicesConfig as $service => $_options) {
-            $fieldname = "{$service}StatusUrl";
+        foreach ($servicesConfig as $service) {
+            $fieldname = "{$service['name']}StatusUrl";
             if ($postUrl = $newPage->{$fieldname}()) {
                 if ($oldPage->{$fieldname}() === $postUrl || $postUrl->isEmpty()) {
                     continue;
                 }
 
-                $postHandler->setPostUrlFromPanel(
+                $postHandler->addPostFromService(
                     page: $newPage,
                     postUrl: $postUrl,
-                    service: $service
+                    service: $service['name']
                 );
             }
         }

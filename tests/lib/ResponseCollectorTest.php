@@ -926,7 +926,7 @@ final class ResponseCollectorTest extends TestCase
         $collector->expects($this->exactly(2))
             ->method('parseResponses');
 
-        $collector->getDuePostUrls();
+        $collector->collectNewResponses();
     }
 
     #[Group('responseCollector')]
@@ -943,7 +943,7 @@ final class ResponseCollectorTest extends TestCase
             ->method('getDuePostUrlsDbResult')
             ->willReturn(null);
 
-        $result = $collector->getDuePostUrls();
+        $result = $collector->collectNewResponses();
 
         $this->assertEquals(['urls' => 0, 'responses' => 0], $result);
     }
@@ -996,7 +996,7 @@ final class ResponseCollectorTest extends TestCase
 
         $collector->method('parseResponses')->willReturn(['urls' => 2, 'responses' => 5]);
 
-        $result = $collector->getDuePostUrls();
+        $result = $collector->collectNewResponses();
 
         $this->assertEquals(['urls' => 4, 'responses' => 10], $result);
     }

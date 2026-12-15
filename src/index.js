@@ -5,12 +5,15 @@ import Sources from './components/Sources.vue'
 import Sent from './components/Sent.vue'
 import Queue from './components/Queue.vue'
 import QueueList from './components/QueueList.vue'
-import PostList from './components/PostList.vue'
 import ExternalPostField from './fields/ExternalPost.vue'
 import PluginStatus from './components/PluginStatus.vue'
 import TabNavigation from './components/TabNavigation.vue'
+
+import PostList from './components/PostList.vue'
 import ResponsesView from './components/ResponsesView.vue'
 import PostDrawer from './components/PostDrawer.vue'
+import NestedResponses from './components/NestedResponses.vue'
+import PostManagementDrawer from './drawers/PostManagementDrawer.vue'
 
 panel.plugin('mauricerenck/indieConnector', {
     components: {
@@ -21,13 +24,16 @@ panel.plugin('mauricerenck/indieConnector', {
 
         TabNavigation: TabNavigation,
         PostDrawer: PostDrawer,
+        PostManagementDrawer: PostManagementDrawer,
 
         WebmentionSummary: WebmentionSummary,
         Targets: Targets,
         Sources: Sources,
         Sent: Sent,
         QueueList: QueueList,
+
         PostList: PostList,
+        NestedResponses,
     },
     fields: {
         icPostStatus: ExternalPostField,
