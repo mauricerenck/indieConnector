@@ -4,7 +4,6 @@
 
         <div class="k-indieconnector-view">
             <k-stats :reports="this.reports" />
-
             <PostList :posts="posts" />
         </div>
     </k-panel-inside>
@@ -25,7 +24,13 @@ export default {
             return this.responses.stats.map(stat => {
                 if (stat.id === 'date') {
                     const relativeDate = this.relativeDate(stat.value)
-                    return { value: relativeDate, label: stat.label, info: stat.info }
+                    return {
+                        value: relativeDate,
+                        label: stat.label,
+                        info: stat.info,
+                        icon: 'clock',
+                        dialog: 'icFetchResponses',
+                    }
                 }
 
                 return stat

@@ -34,7 +34,7 @@ return function () {
                     $computedProps = $panelHandler->getWebmentionProps($year, $month);
 
                     return [
-                        'component' => 'k-webmentions-view',
+                        'component' => 'ic-webmention-view',
                         'title' => 'Webmentions',
                         'props' => array_merge($defaultProps, $computedProps),
                     ];
@@ -48,7 +48,7 @@ return function () {
                     $posts = $panelHandler->getPosts();
 
                     return [
-                        'component' => 'k-webmentions-responses-view',
+                        'component' => 'ic-responses-view',
                         'title' => 'Responses',
                         'props' => [
                             'disabled' => false,

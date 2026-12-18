@@ -1,4 +1,5 @@
-import View from './components/View.vue'
+import WebmentionView from './views/Webmentions.vue'
+
 import WebmentionSummary from './components/WebmentionSummary.vue'
 import Targets from './components/Targets.vue'
 import Sources from './components/Sources.vue'
@@ -9,16 +10,17 @@ import ExternalPostField from './fields/ExternalPost.vue'
 import PluginStatus from './components/PluginStatus.vue'
 import TabNavigation from './components/TabNavigation.vue'
 
+import ResponsesView from './views/Responses.vue'
 import PostList from './components/PostList.vue'
-import ResponsesView from './components/ResponsesView.vue'
-import PostDrawer from './components/PostDrawer.vue'
 import NestedResponses from './components/NestedResponses.vue'
+
+import PostDrawer from './drawers/PostDrawer.vue'
 import PostManagementDrawer from './drawers/PostManagementDrawer.vue'
 
 panel.plugin('mauricerenck/indieConnector', {
     components: {
-        'k-webmentions-view': View,
-        'k-webmentions-responses-view': ResponsesView,
+        'ic-webmention-view': WebmentionView,
+        'ic-responses-view': ResponsesView,
         'k-webmentions-queue-view': Queue,
         'k-webmentions-status-view': PluginStatus,
 
