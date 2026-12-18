@@ -207,4 +207,21 @@ return [
             return $responseCollector->blockProfile($profileUrl);
         },
     ],
+    'icFetchResponses' => [
+        'load' => function () {
+            return [
+                'component' => 'k-text-dialog',
+                'props' => [
+                    'size' => 'small',
+                    'text' => "New responses will be fetched, this can take some time, please be patient.",
+                ],
+
+            ];
+        },
+        'submit' => function () {
+            $responseCollector = new ResponseCollector();
+            $responseCollector->collectNewResponses();
+            return true;
+        },
+    ],
 ];
