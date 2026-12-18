@@ -193,6 +193,11 @@ class PostHandler
 
         $postData = $serviceClass->getPost(postUrl: $postUrl);
 
+        // no post data retreived
+        if ($postData === false) {
+            return;
+        }
+
         $this->outbox->addPost(
             pageUuid: $page->uuid()->id(),
             externalId: $postData['id'],
