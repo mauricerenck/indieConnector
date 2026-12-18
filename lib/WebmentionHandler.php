@@ -32,6 +32,7 @@ enum WebmentionIncomingStatus: string
 class WebmentionHandler
 {
     protected OptionHandler $options;
+    private IndieConnectorDatabase $indieDb;
     private PageHandler $pageHandler;
     private Outbox $outbox;
     protected UrlHandler $urlHandler;
@@ -42,9 +43,11 @@ class WebmentionHandler
         ?OptionHandler $options = null,
         ?Outbox $outbox = null,
         ?UrlHandler $urlHandler = null,
+        ?IndieConnectorDatabase $indieDatabase = null,
     ) {
         $this->options = $options ?? new OptionHandler();
         $this->pageHandler = $pageHandler ?? new PageHandler();
+        $this->indieDb = $indieDatabase ?? new IndieConnectorDatabase();
         $this->outbox = $outbox ?? new Outbox();
         $this->urlHandler = $urlHandler ?? new UrlHandler();
         $this->correlationId = '';
@@ -749,6 +752,122 @@ class WebmentionHandler
             'source' => $postData['source'],
             'target' => $postData['target'],
         ];
+    }
+
+    /**
+     * Returns post metrics for the panel view
+     *
+     * @return array
+     */
+    public function getWebmentionMetrics(): array
+    {
+        $sent = $this->indieDb->select(
+            table: 'webmentions_sent',
+            fields: ['status']
+        );
+
+        $received = $this->indieDb->select(
+            table: 'webmentions_received',
+            fields: ['status']
+        );
+
+        $pendingCount = 0;
+
+        $sendCount = ($sent === false || $sent->count() === 0)
+            ? 0
+            : $sent->filterBy('status', WebmentionOutgoingStatus::Sent->value)->count();
+
+        $pendingCount += ($sent === false || $sent->count() === 0)
+            ? 0
+            : $sent->filterBy('status', WebmentionOutgoingStatus::Pending->value)->count();
+
+        $receivedCount = ($received === false || $received->count() === 0)
+            ? 0
+            : $received->filterBy('status', 'in', [WebmentionIncomingStatus::Published->value, WebmentionIncomingStatus::PublishedDeleted])->count();
+
+        $pendingCount += ($received === false || $received->count() === 0)
+            ? 0
+            : $received->filterBy('status', WebmentionIncomingStatus::Pending->value)->count();
+
+        return [
+            'sent' => $sendCount,
+            'received' => $receivedCount,
+            'pending' => $pendingCount,
+        ];
+    }
+
+    /**
+     * Processes $limit incoming webmentions from the queue
+     *
+     * @param int $limit = 10
+     * @return void
+     */
+    public function processIncomingWebmentionQueue(int $limit = 10): void
+    {
+        try {
+
+            if ($this->options->get('queue.webmentions.incoming', false) === false) {
+                return;
+            }
+
+            $queuedWebmentions = $this->indieDb->select(
+                table: 'webmentions_received',
+                fields: ['id'],
+                where: 'status = :queue_status',
+                bindings: ['queue_status' => WebmentionIncomingStatus::Pending->value],
+                limit: $limit
+            );
+
+            if ($queuedWebmentions === false || $queuedWebmentions->count() === 0) {
+                return;
+            }
+
+            foreach ($queuedWebmentions as $webmention) {
+                $this->processIncomingWebmention($webmention->id());
+            }
+        } catch (Exception $e) {
+            FlowDebug::step('WebmentionHandler', '', 'processIncomingWebmentionQueue', 'error', 'could not process queue', [$e]);
+            return;
+        }
+    }
+
+    /**
+     * Processes $limit outgoing webmentions from the queue
+     *
+     * @param int $limit = 10
+     * @return void
+     */
+    public function processOutgoingWebmentionQueue(int $limit = 10): void
+    {
+        try {
+
+            if ($this->options->get('queue.webmentions.outgoing', false) === false) {
+                return;
+            }
+
+            $queuedWebmentions = $this->indieDb->select(
+                table: 'webmentions_sent',
+                fields: ['id', 'target_url', 'source_url', 'page_uuid'],
+                where: 'status = :queue_status AND updates <= 3',
+                bindings: ['queue_status' => WebmentionOutgoingStatus::Pending->value],
+                limit: $limit
+            );
+
+            if ($queuedWebmentions === false || $queuedWebmentions->count() === 0) {
+                return;
+            }
+
+            foreach ($queuedWebmentions as $webmention) {
+                $this->sendSingleWebmention(
+                    targetUrl: $webmention->target_url(),
+                    sourceUrl: $webmention->source_url(),
+                    pageUuid: $webmention->page_uuid()
+                );
+            }
+        } catch (Exception $e) {
+            FlowDebug::step('WebmentionHandler', '', 'processOutgoingWebmentionQueue', 'error', 'could not process queue', [$e]);
+            return;
+        }
     }
 
     /**

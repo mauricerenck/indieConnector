@@ -12,17 +12,20 @@ class PanelHandler
     private IndieConnectorDatabase $indieDb;
     protected OptionHandler $options;
     protected PostHandler $postHandler;
+    protected WebmentionHandler $webmentionHandler;
     protected ResponseCollector $responseCollector;
 
     public function __construct(
         ?OptionHandler $options = null,
         ?PostHandler $postHandler = null,
+        ?WebmentionHandler $webmentionHandler = null,
         ?ResponseCollector $responseCollector = null,
         ?IndieConnectorDatabase $indieDatabase = null,
     ) {
         $this->options = $options ?? new OptionHandler();
         $this->indieDb = $indieDatabase ?? new IndieConnectorDatabase();
         $this->postHandler = $postHandler ?? new PostHandler();
+        $this->webmentionHandler = $webmentionHandler ?? new WebmentionHandler();
         $this->responseCollector = $responseCollector ?? new ResponseCollector();
     }
 
@@ -520,6 +523,17 @@ class PanelHandler
         }
 
         return $stats;
+    }
+
+    public function getWebmentionStats(): array
+    {
+        $data = $this->webmentionHandler->getWebmentionMetrics();
+
+        return [
+            ['id' => 'received', 'value' => $data['received'], 'label' => 'Received'],
+            ['id' => 'sent', 'value' => $data['sent'], 'label' => 'Sent'],
+            ['id' => 'queued', 'value' => $data['pending'], 'label' => 'Queued', 'info' => 'click to sync'],
+        ];
     }
 
     public function getPosts(): array

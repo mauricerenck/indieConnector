@@ -3,7 +3,7 @@
         <k-headline tag="h2">Sent Webmentions</k-headline>
 
         <k-table
-            empty="No incoming webmentions yet"
+            empty="No sent webmentions yet"
             :columns="{
                 icon: { label: '', type: 'html', width: '40px', align: 'center' },
                 source: { label: 'Source', type: 'html' },

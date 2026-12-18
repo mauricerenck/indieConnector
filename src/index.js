@@ -3,7 +3,7 @@ import WebmentionView from './views/Webmentions.vue'
 import WebmentionSummary from './components/WebmentionSummary.vue'
 import Targets from './components/Targets.vue'
 import Sources from './components/Sources.vue'
-import Sent from './components/Sent.vue'
+
 import Queue from './components/Queue.vue'
 import QueueList from './components/QueueList.vue'
 import ExternalPostField from './fields/ExternalPost.vue'
@@ -31,7 +31,7 @@ panel.plugin('mauricerenck/indieConnector', {
         WebmentionSummary: WebmentionSummary,
         Targets: Targets,
         Sources: Sources,
-        Sent: Sent,
+
         QueueList: QueueList,
 
         PostList: PostList,

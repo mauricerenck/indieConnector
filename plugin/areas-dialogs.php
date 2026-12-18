@@ -224,4 +224,23 @@ return [
             return true;
         },
     ],
+    'icProcessWebmentions' => [
+        'load' => function () {
+            return [
+                'component' => 'k-text-dialog',
+                'props' => [
+                    'size' => 'small',
+                    'text' => "Queued webmentions – incoming and outgoing – will be processed. This can take some time, please be patient.",
+                ],
+
+            ];
+        },
+        'submit' => function () {
+            $webmentionHandler = new WebmentionHandler();
+            $webmentionHandler->processIncomingWebmentionQueue();
+            $webmentionHandler->processOutgoingWebmentionQueue();
+
+            return true;
+        },
+    ],
 ];

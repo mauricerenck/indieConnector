@@ -30,19 +30,6 @@ export default {
         posts: Array,
         limit: Number,
     },
-    data() {
-        return {
-            // processRunning: false,
-            // due: this.responses.urls.due ?? 0,
-            // processed: 0,
-            // newResponses: 0,
-            // button: {
-            //     label: 'Check due URLs for responses',
-            //     icon: 'checklist',
-            // },
-            // iteration: 0,
-        }
-    },
     methods: {
         printNumberValue,
         renderIcon,
@@ -104,69 +91,6 @@ export default {
             })
         },
     },
-    //     methods: {
-    //         printNumberValue(value) {
-    //             const className = value === 0 ? 'muted' : ''
-    //             return `<span class="${className}">${value}</span>`
-    //         },
-    //
-    //         processQueue() {
-    //             this.processRunning = true
-    //             this.button.label = `Fetching URLs...`
-    //             this.button.icon = 'loader'
-    //
-    //             this.iteration++
-    //             panel.api
-    //                 .post(`indieconnector/responses/fill-queue`, {})
-    //                 .then(response => {
-    //                     this.newResponses += response.responses
-    //                     this.processed += response.urls
-    //                     this.due -= response.urls
-    //                 })
-    //                 .then(() => {
-    //                     if (this.due > 0 && this.processed > 0) {
-    //                         this.processQueue()
-    //                         return Promise.resolve()
-    //                     }
-    //
-    //                     this.button.label = `Done`
-    //                     this.button.icon = 'check'
-    //
-    //                     if (this.newResponses > 0) {
-    //                         this.processRunning = false
-    //                         this.processResponses()
-    //                     } else {
-    //                         this.iteration = 0
-    //                         this.processRunning = false
-    //                         this.button.label = `Check due URLs for responses`
-    //                         this.button.icon = 'checklist'
-    //                     }
-    //                 })
-    //         },
-    //
-    //         processResponses() {
-    //             this.processRunning = true
-    //             this.button.label = `Processing ${this.newResponses} responses...`
-    //             this.button.icon = 'loader'
-    //
-    //             panel.api
-    //                 .post(`indieconnector/responses/process-queue`, {})
-    //                 .then(response => {
-    //                     this.newResponses -= response.processed
-    //                 })
-    //                 .then(() => {
-    //                     if (this.newResponses > 0 && this.processed > 0) {
-    //                         this.processResponses()
-    //                         return Promise.resolve()
-    //                     }
-    //
-    //                     this.button.label = `Check due URLs for responses`
-    //                     this.button.icon = 'checklist'
-    //                     this.processRunning = false
-    //                     panel.reload()
-    //                 })
-    //         },
-    //     },
     computed: {
         postList() {
             return this.posts.map(post => {

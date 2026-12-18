@@ -68,7 +68,7 @@ class ResponseCollector
     }
 
     /**
-     * Returns post metrics for the panel view
+     * Returns response metrics for the panel view
      *
      * @return array
      */

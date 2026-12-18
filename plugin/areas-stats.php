@@ -20,6 +20,8 @@ return function () {
                         $month = date('m', $timestamp);
                     }
 
+                    $stats = $panelHandler->getWebmentionStats();
+
                     $defaultProps = [
                         'year' => $year,
                         'month' => $month,
@@ -28,7 +30,8 @@ return function () {
                         'targets' => [],
                         'sources' => [],
                         'sent' => [],
-                        'itemsInQueue' => $itemsInQueue ?? 0 // FIXME
+                        'itemsInQueue' => $itemsInQueue ?? 0, // FIXME
+                        'stats' => $stats,
                     ];
 
                     $computedProps = $panelHandler->getWebmentionProps($year, $month);

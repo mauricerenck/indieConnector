@@ -3,19 +3,23 @@
         <TabNavigation activeTab="webmentions" :queuesDisabled="false" :itemsInQueue="2000" />
 
         <div class="k-indieconnector-view">
-            <div class="prev-next">
-                <button class="k-link k-button" v-on:click="goToPrevMonth"><k-icon type="angle-left" /></button>
-                {{ month }} / {{ year }}
-                <button class="k-link k-button" v-on:click="goToNextMonth"><k-icon type="angle-right" /></button>
+            <k-stats :reports="this.reports" />
+
+            <div class="date-selection">
+                <k-date-field
+                    :value="selectedDate"
+                    :time="false"
+                    :step="{ size: 1, unit: 'month' }"
+                    display="MM / YYYY"
+                    name="date"
+                    label="View data for month"
+                    @input="goToMonth"
+                />
             </div>
 
             <WebmentionSummary :summary="summary" />
             <Sources :sources="sources" />
             <Targets :targets="targets" />
-
-            <k-grid style="gap: 2rem; --columns: 2">
-                <!-- <Sent :outbox="sent" /> -->
-            </k-grid>
         </div>
     </k-panel-inside>
 </template>
@@ -25,6 +29,7 @@ export default {
     props: {
         year: String,
         month: String,
+        stats: Array,
 
         summary: Object,
         targets: Object,
@@ -45,15 +50,34 @@ export default {
             processRunning: false,
         }
     },
-    methods: {
-        goToPrevMonth() {
-            const panelPath = window.location.pathname.split('indieconnector')
-            const newDate = this.$library.dayjs(`${this.year}-${this.month}-01`).subtract(1, 'month')
-            window.location.pathname = `${panelPath[0]}indieconnector/${newDate.format('YYYY/MM')}`
+    computed: {
+        selectedDate() {
+            return `${this.year}-${this.month}-01`
         },
-        goToNextMonth() {
+        reports() {
+            return this.stats.map(stat => {
+                if (stat.id === 'queued') {
+                    return {
+                        value: `${stat.value}`,
+                        label: stat.label,
+                        info: stat.info,
+                        icon: 'clock',
+                        dialog: 'icProcessWebmentions',
+                    }
+                }
+
+                return {
+                    value: `${stat.value}`,
+                    label: stat.label,
+                    info: stat.info,
+                }
+            })
+        },
+    },
+    methods: {
+        goToMonth(date) {
             const panelPath = window.location.pathname.split('indieconnector')
-            const newDate = this.$library.dayjs(`${this.year}-${this.month}-01`).add(1, 'month')
+            const newDate = this.$library.dayjs(date)
             window.location.pathname = `${panelPath[0]}indieconnector/${newDate.format('YYYY/MM')}`
         },
     },
@@ -62,6 +86,10 @@ export default {
 
 <style lang="css">
 .k-indieconnector-view {
+    .date-selection {
+        margin: var(--spacing-12) 0;
+    }
+
     .wrapper {
         background: #fff;
         box-shadow: var(--box-shadow-item);
