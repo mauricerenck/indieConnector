@@ -96,12 +96,9 @@ class ResponseCollector
             order: 'ORDER BY last_full_sync DESC'
         );
 
-        FlowDebug::step('ResponseCollector', '', 'getResponseMetrics', 'info', 'sync dates', [$lastSyncMastodon, $lastSyncBluesky]);
-
         $lastSyncTime = 0;
         if ($lastSyncMastodon !== false && $lastSyncMastodon->count() > 0) {
             $lastSyncTime =  strtotime($lastSyncMastodon->first()->last_full_sync());
-            FlowDebug::step('ResponseCollector', '', 'getResponseMetrics', 'info', '$lastSyncMastodon', [$lastSyncTime]);
         }
 
         if ($lastSyncBluesky !== false && $lastSyncMastodon->count() > 0) {
@@ -134,6 +131,54 @@ class ResponseCollector
             'registeredResponses' => $registeredResponses,
             'lastSync' => $lastSyncDateString,
             'hasSynced' => $lastSyncDateString !== '0',
+        ];
+    }
+
+    /**
+     * Returns the metrics for a single post
+     *
+     * returns likes, boosts etc.
+     * returns an empty array if no data
+     * @param string $service
+     * @param string $postId
+     * @return array
+     */
+    public function getMetricsForPost(string $service, string $postId): array
+    {
+        FlowDebug::step('ResponseCollector', $service, 'getMetricsForPost', 'info', 'postid', $postId);
+        if (is_null($postId)) {
+            return [
+                'like-of' => 0,
+                'mention-of' => 0,
+                'repost-of' => 0,
+                'in-reply-to' => 0,
+            ];
+        }
+
+        $responses = $this->indieDb->select(
+            table: "{$service}_sync_state",
+            fields: ['*'],
+            where: 'post_id = :postId',
+            bindings: ['postId' => $postId]
+        );
+
+        FlowDebug::step('ResponseCollector', $service, 'getMetricsForPost', 'info', '$responses', $responses);
+        if ($responses === false || $responses->count() === 0) {
+            return [
+                'like-of' => 0,
+                'mention-of' => 0,
+                'repost-of' => 0,
+                'in-reply-to' => 0,
+            ];
+        }
+
+        $stats = $responses->first();
+
+        return [
+            'like-of' => $stats->like_of(),
+            'mention-of' => $stats->mention_of(),
+            'repost-of' => $stats->repost_of(),
+            'in-reply-to' => $stats->in_reply_to(),
         ];
     }
 
@@ -290,26 +335,33 @@ class ResponseCollector
             }
 
             foreach ($responses['data'] as $response) {
+
+                $responseData = [
+                    'id' => Uuid::generate(),
+                    'post_id' => $post->id(),
+                    'external_id' => $response['externalId'],
+                    'response_type' => $responseType,
+                    'response_content' => $response['responseText'] ?? '',
+                    'response_parent' => $response['responseParent'] ?? '',
+                    'response_source' => $response['responseSource'] ?? '',
+                    'source_url' => $response['responseUrl'] ?? '',
+                    'source_handle' => $response['sourceHandle'] ?? '',
+                    'source_name' => $response['sourceName'] ?? '',
+                    'source_avatar' => $response['sourceAvatar'] ?? '',
+                    'source_profile_url' => $response['sourceProfileUrl'] ?? '',
+                    'status' => PostIncomingStatus::Received->value,
+                    'created_at' => $response['responseDate'] ?? '',
+                    'updated_at' => $response['responseDate'] ?? '',
+                ];
+
+                // store data
                 $this->indieDb->insert(
                     table: 'responses',
-                    values: [
-                        'id' => Uuid::generate(),
-                        'post_id' => $post->id(),
-                        'external_id' => $response['externalId'],
-                        'response_type' => $responseType,
-                        'response_content' => $response['responseText'] ?? '',
-                        'response_parent' => $response['responseParent'] ?? '',
-                        'response_source' => $response['responseSource'] ?? '',
-                        'source_url' => $response['responseUrl'] ?? '',
-                        'source_handle' => $response['sourceHandle'] ?? '',
-                        'source_name' => $response['sourceName'] ?? '',
-                        'source_avatar' => $response['sourceAvatar'] ?? '',
-                        'source_profile_url' => $response['sourceProfileUrl'] ?? '',
-                        'status' => PostIncomingStatus::Received->value,
-                        'created_at' => $response['responseDate'] ?? '',
-                        'updated_at' => $response['responseDate'] ?? '',
-                    ]
+                    values: $responseData
                 );
+
+                // propagate data via hook
+                kirby()->trigger('indieConnector.response.received', $responseData);
             }
         }
     }

@@ -119,7 +119,7 @@ class WebmentionHandler
                 newStatus: WebmentionOutgoingStatus::Aborted
             );
 
-            kirby()->trigger('indieConnector.webmention.sent.error', [
+            kirby()->trigger('indieConnector.webmention.sent:error', [
                 'pageUuid' => $pageUuid,
                 'targetUrl' => $targetUrl,
                 'sourceUrl' => $sourceUrl,
@@ -142,7 +142,7 @@ class WebmentionHandler
                     newStatus: WebmentionOutgoingStatus::Failed
                 );
 
-                kirby()->trigger('indieConnector.webmention.sent.error', [
+                kirby()->trigger('indieConnector.webmention.sent:error', [
                     'pageUuid' => $pageUuid,
                     'targetUrl' => $targetUrl,
                     'sourceUrl' => $sourceUrl,
@@ -159,7 +159,7 @@ class WebmentionHandler
                     newStatus: WebmentionOutgoingStatus::Aborted
                 );
 
-                kirby()->trigger('indieConnector.webmention.sent.error', [
+                kirby()->trigger('indieConnector.webmention.sent:error', [
                     'pageUuid' => $pageUuid,
                     'targetUrl' => $targetUrl,
                     'sourceUrl' => $sourceUrl,
@@ -191,7 +191,7 @@ class WebmentionHandler
                     newStatus: WebmentionOutgoingStatus::Failed
                 );
 
-                kirby()->trigger('indieConnector.webmention.sent.error', [
+                kirby()->trigger('indieConnector.webmention.sent:error', [
                     'pageUuid' => $pageUuid,
                     'targetUrl' => $targetUrl,
                     'sourceUrl' => $sourceUrl,
@@ -236,7 +236,7 @@ class WebmentionHandler
                 newStatus: WebmentionOutgoingStatus::Failed
             );
 
-            kirby()->trigger('indieConnector.webmention.sent.error', [
+            kirby()->trigger('indieConnector.webmention.sent:error', [
                 'pageUuid' => $pageUuid,
                 'targetUrl' => $targetUrl,
                 'sourceUrl' => $sourceUrl,
@@ -474,7 +474,7 @@ class WebmentionHandler
     }
 
     /**
-     * Creates an an existing webmention which then can be processed
+     * Updates an an existing webmention
      *
      * @param string $pageUuid
      * @param string $sourceUrl
@@ -576,19 +576,29 @@ class WebmentionHandler
                 ? WebmentionIncomingStatus::Published
                 : WebmentionIncomingStatus::Processed;
 
+            $updatedData = [
+                'source_name' => $wmData['author']['name'],
+                'source_avatar' => $wmData['author']['photo'],
+                'source_profile_url' => $wmData['author']['url'],
+                'mention_type' => implode(',', $wmData['types']),
+                'mention_content' => $wmData['content'],
+                'mention_service' => $wmData['service'],
+                'status' => $newStatus->value
+            ];
+
             // this is fine, updating
             $this->outbox->updateWebmentionSource(
-                $webmentionId,
-                [
-                    'source_name' => $wmData['author']['name'],
-                    'source_avatar' => $wmData['author']['photo'],
-                    'source_profile_url' => $wmData['author']['url'],
-                    'mention_type' => implode(',', $wmData['types']),
-                    'mention_content' => $wmData['content'],
-                    'mention_service' => $wmData['service'],
-                    'status' => $newStatus->value
-                ]
+                webmentionId: $webmentionId,
+                updates: $updatedData
             );
+
+            $sourceData = $webmention->toArray();
+            $webmentionData = array_merge($sourceData, $updatedData);
+
+            kirby()->trigger('indieConnector.webmention.received', [
+                'webmentionId' => $webmentionId,
+                'data' => $webmentionData,
+            ]);
         } catch (Exception $e) {
             FlowDebug::step('receiveWebmentions', '', 'processIncomingWebmention', 'error', 'could not process webmention', [$e]);
             return;

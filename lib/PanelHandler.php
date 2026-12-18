@@ -296,6 +296,8 @@ class PanelHandler
                     $storedDataArray = $storedData->toArray();
                 }
 
+                $postId = $storedDataArray['id'] ?? null;
+                $externalId = $storedDataArray['external_id'] ?? null;
                 $postUrl = $storedDataArray['post_url'] ?? null;
                 $postContent = $storedDataArray['post_content'] ?? null;
                 $postStatus = $storedDataArray['status'] ?? null;
@@ -303,9 +305,11 @@ class PanelHandler
                 $newService = [
                     ...$options,
                     ...[
+                        'postId' => $postId,
                         'postUrl' => $postUrl,
                         'status' => $postStatus,
                         'postContent' => $postContent,
+                        'externalId' => $externalId,
                     ]
                 ];
 
@@ -361,12 +365,10 @@ class PanelHandler
      */
     public function getPostFieldValues(Page $page)
     {
-
         $services = $this->getActiveServices($page);
 
         // check if there are different texts
         $valueDiffs = count(array_unique(array_column($services, 'postContent')));
-        FlowDebug::step('PanelHandler', '', 'getServicesDialogFields', 'info', 'valueDiffs', [$valueDiffs, $services]);
         if ($valueDiffs <= 1) {
             $serviceText = $services[0]['postContent'] ?? '';
             $values['defaultText'] = trim($serviceText);
@@ -397,8 +399,8 @@ class PanelHandler
     {
         $serviceItems = [];
         foreach ($this->getActiveServices($page) as $service) {
+            $stats = $this->responseCollector->getMetricsForPost($service['name'], $service['postId']);
 
-            FlowDebug::step('getServiceItems', '$id', 'getServiceItems', 'info', '', [$service]);
             $item = [
                 'id' => $service['name'],
                 'value' => $service['name'],
@@ -407,7 +409,11 @@ class PanelHandler
                 'checked' => $service['status'] !== PostOutgoingStatus::Sent->value,
                 'text' => $service['label'],
                 'icon' => $service['icon'],
-                'postUrl' => $service['postUrl']
+                'postUrl' => $service['postUrl'],
+                'postId' => $service['postId'],
+                'postContent' => $service['postContent'],
+                'externalId' => $service['externalId'],
+                'stats' => $stats
             ];
 
             $serviceItems[] = $item;
