@@ -6,16 +6,11 @@ use Exception;
 use Kirby\Http\Remote;
 use Kirby\Filesystem\F;
 use Kirby\Toolkit\V;
-use Kirby\Cms\Page;
-use Kirby\Cms\Files;
 use Kirby\Content\Field;
-use Kirby\Toolkit\Collection;
 
 class Mastodon
 {
     protected OptionHandler $options;
-    private IndieConnectorDatabase $indieDb;
-    private ?Collection $syncState;
 
     private const COUNT_FIELDS = [
         'like-of' => 'favourites_count',
@@ -28,11 +23,9 @@ class Mastodon
 
     public function __construct(
         ?OptionHandler $options = null,
-        private ?IndieConnectorDatabase $indieDatabase = null,
     ) {
         FlowDebug::step('mastodon', '', '__construct', 'info');
         $this->options = $options ?? new OptionHandler();
-        $this->indieDb = $indieDatabase ?? new IndieConnectorDatabase();
     }
 
 
@@ -304,7 +297,7 @@ class Mastodon
 
     /* *****************************************************************************
     *
-    * REPONSE COLLECTION
+    * RESPONSE COLLECTION
     *
     * ******************************************************************************/
 
