@@ -395,42 +395,6 @@ class ResponseCollector
         );
     }
 
-
-    // TODO
-    public function convertToWebmentionHookData($responses)
-    {
-        $sourceBaseUrl = $this->getSourceBaseUrl();
-
-        $data = [];
-        foreach ($responses as $response) {
-            $targetPage = $this->getPageByUuid($response->page_uuid);
-
-            if (is_null($targetPage)) {
-                continue;
-            }
-
-            $data[] = [
-                'id' => $response->id,
-                'page_uuid' => 'page://' . $response->page_uuid,
-                'type' => $response->response_type,
-                'target' => $targetPage->url(),
-                'source' => $sourceBaseUrl . $response->id,
-                'published' => $response->response_date,
-                'title' => $response->response_type,
-                'content' => $response->response_text,
-                'service' => $response->response_source,
-                'author' => [
-                    'type' => 'card',
-                    'name' => $response->author_name,
-                    'avatar' => $response->author_avatar,
-                    'url' => $response->author_url,
-                ],
-            ];
-        }
-
-        return $data;
-    }
-
     /**
      * Increases the fetch_retries count of the post
      *
@@ -449,28 +413,5 @@ class ResponseCollector
             where: 'id = :post_id',
             bindings: ['post_id' => $post->id()]
         );
-    }
-
-
-    // TODO
-    public function getSingleResponse($responseId)
-    {
-        $response = $this->indieDb->select(
-            table: 'queue_responses',
-            fields: ['*'],
-            where: 'id = "' . $responseId . '"'
-        )->first();
-        return $response;
-    }
-
-
-    protected function getSourceBaseUrl(): string
-    {
-        return kirby()->url() . '/indieconnector/response/';
-    }
-
-    protected function getPageByUuid(string $uuid): ?object
-    {
-        return page('page://' . $uuid);
     }
 }

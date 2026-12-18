@@ -135,42 +135,6 @@ return [
         },
     ],
     [
-        'pattern' => '(indieConnector|indieconnector)/response/(:any)',
-        'method' => 'GET',
-        'action' => function ($_ic, $responseId) {
-            $request = kirby()->request();
-            $data = $request->data();
-
-            $collector = new ResponseCollector();
-            $response = $collector->getSingleResponse($responseId);
-
-            if ($response->queueStatus === 'redirecting') {
-                return go($response->response_url);
-            }
-
-            $targetPage = page('page://' . $response->page_uuid);
-
-            return new Page([
-                'slug' => 'indie-post-response/' . $responseId,
-                'template' => 'indie-post-response',
-                'content' => [
-                    'title' => $response->response_type,
-                    'text'  => $response->response_text,
-                    'responseType' => $response->response_type,
-                    'targetPage' => $targetPage->url(),
-                    'responseUrl' => $response->response_url,
-                    'responseDate' => $response->response_date,
-                    'responseSource' => 'ic-src-' . $response->response_source,
-                    'responseId' => $responseId,
-                    'authorName' => $response->author_name(),
-                    'authorUrl' => $response->author_url,
-                    'authorAvatar' => $response->author_avatar(),
-                    'panelPreview' => isset($data['panelPreview']),
-                ]
-            ]);
-        },
-    ],
-    [
         'pattern' => '(indieConnector|indieconnector)/cron/queue-responses',
         'method' => 'GET',
         'action' => function () {
