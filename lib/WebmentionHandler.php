@@ -6,6 +6,8 @@ use Kirby\Cms\Page;
 use Kirby\Http\Remote;
 use Kirby\Http\Response;
 use Kirby\Http\Url;
+use Kirby\Uuid\Uuid;
+use Kirby\Toolkit\Collection;
 
 use Mf2;
 use Exception;
@@ -34,21 +36,18 @@ class WebmentionHandler
     protected OptionHandler $options;
     private IndieConnectorDatabase $indieDb;
     private PageHandler $pageHandler;
-    private Outbox $outbox;
     protected UrlHandler $urlHandler;
     private string $correlationId;
 
     public function __construct(
         ?PageHandler $pageHandler = null,
         ?OptionHandler $options = null,
-        ?Outbox $outbox = null,
         ?UrlHandler $urlHandler = null,
         ?IndieConnectorDatabase $indieDatabase = null,
     ) {
         $this->options = $options ?? new OptionHandler();
         $this->pageHandler = $pageHandler ?? new PageHandler();
         $this->indieDb = $indieDatabase ?? new IndieConnectorDatabase();
-        $this->outbox = $outbox ?? new Outbox();
         $this->urlHandler = $urlHandler ?? new UrlHandler();
         $this->correlationId = '';
     }
@@ -82,7 +81,7 @@ class WebmentionHandler
             return;
         }
 
-        $unprocessedUrls = $this->outbox->getPendingWebmentionTargets(pageUuid: $page->uuid()->id());
+        $unprocessedUrls = $this->getPendingWebmentionTargets(pageUuid: $page->uuid()->id());
         if (count($unprocessedUrls) === 0) {
             FlowDebug::step('sendWebmentions', $this->correlationId, 'sendWebmentions', 'ok', 'No unprocessed URLs stopping');
             return;
@@ -116,7 +115,7 @@ class WebmentionHandler
             FlowDebug::step('sendWebmentions', $this->correlationId, 'sendSingleWebmention', 'warn', 'invalid target, setting aborted status');
 
             // set aborted status, will never try again
-            $this->outbox->updateWebmentionTargetStatus(
+            $this->updateWebmentionTargetStatus(
                 pageUuid: $pageUuid,
                 targetUrl: $targetUrl,
                 newStatus: WebmentionOutgoingStatus::Aborted
@@ -139,7 +138,7 @@ class WebmentionHandler
                 FlowDebug::step('sendWebmentions', $this->correlationId, 'sendSingleWebmention', 'warn', 'no endpoint found, setting FAILED status', ['endpoint' => $endpoint]);
 
                 // set failed status
-                $this->outbox->updateWebmentionTargetStatus(
+                $this->updateWebmentionTargetStatus(
                     pageUuid: $pageUuid,
                     targetUrl: $targetUrl,
                     newStatus: WebmentionOutgoingStatus::Failed
@@ -156,7 +155,7 @@ class WebmentionHandler
 
             if (!$this->urlHandler->urlIsValid($endpoint)) {
                 // set aborted status, will never try again
-                $this->outbox->updateWebmentionTargetStatus(
+                $this->updateWebmentionTargetStatus(
                     pageUuid: $pageUuid,
                     targetUrl: $targetUrl,
                     newStatus: WebmentionOutgoingStatus::Aborted
@@ -188,7 +187,7 @@ class WebmentionHandler
 
             if (!$accepted) {
                 // set failed status
-                $this->outbox->updateWebmentionTargetStatus(
+                $this->updateWebmentionTargetStatus(
                     pageUuid: $pageUuid,
                     targetUrl: $targetUrl,
                     newStatus: WebmentionOutgoingStatus::Failed
@@ -205,7 +204,7 @@ class WebmentionHandler
             }
 
             // Update outbox, set the status
-            $this->outbox->updateWebmentionTargetStatus(
+            $this->updateWebmentionTargetStatus(
                 pageUuid: $pageUuid,
                 targetUrl: $targetUrl,
                 newStatus: WebmentionOutgoingStatus::Sent
@@ -218,7 +217,7 @@ class WebmentionHandler
                 FlowDebug::step('receiveWebmentions', $sourceUrl, 'sendSingleWebmention', 'info', 'received target information', [$targetData]);
 
                 if (!is_null($targetData)) {
-                    $this->outbox->updateWebmentionTarget($pageUuid, $targetUrl, [
+                    $this->updateWebmentionTarget($pageUuid, $targetUrl, [
                         'target_name' => $targetData['title'] ?? '',
                         'target_avatar' => $targetData['author']['photo'] ?? '',
                     ]);
@@ -233,7 +232,7 @@ class WebmentionHandler
             ]);
         } catch (Exception $e) {
 
-            $this->outbox->updateWebmentionTargetStatus(
+            $this->updateWebmentionTargetStatus(
                 pageUuid: $pageUuid,
                 targetUrl: $targetUrl,
                 newStatus: WebmentionOutgoingStatus::Failed
@@ -272,7 +271,7 @@ class WebmentionHandler
             FlowDebug::step('sendWebmentions', $page->uuid()->id(), 'WebmentionHandler:registerPageUrls', 'info', 'found urls', $urls);
 
             // Get all target URLs from the database results
-            $registeredUrlsArray = $this->outbox->getRegisteredWebmentionTargets(pageUuid: $page->uuid()->id());
+            $registeredUrlsArray = $this->getRegisteredWebmentionTargets(pageUuid: $page->uuid()->id());
             FlowDebug::step('sendWebmentions', $page->uuid()->id(), 'WebmentionHandler:registerPageUrls', 'info', 'already registered urls', $registeredUrlsArray);
 
             // Fill $diff with all URLs found that were not registered
@@ -280,7 +279,7 @@ class WebmentionHandler
             FlowDebug::step('sendWebmentions', $page->uuid()->id(), 'WebmentionHandler:registerPageUrls', 'info', 'new urls', $newUrls);
 
             foreach ($newUrls as $url) {
-                $this->outbox->addWebmentionTarget(
+                $this->addWebmentionTarget(
                     pageUuid: $page->uuid()->id(),
                     pageUrl: $page->url(),
                     targetUrl: $url
@@ -291,6 +290,322 @@ class WebmentionHandler
         } catch (Exception $e) {
             return [];
         }
+    }
+
+    /**
+     * Get an array of all registered and pending/failed webmention target URLs for a single page
+     *
+     * @param string $pageUuid the uuid->id() of the page
+     * @return array
+     */
+    public function getPendingWebmentionTargets(string $pageUuid): array
+    {
+        try {
+            FlowDebug::step('WebmentionHandler', $pageUuid, 'getPendingWebmentionTargets', 'info', '');
+            $opt_maxRetries = $this->options->get('send.maxRetries', 3);
+
+            [$in, $statusBindings] = $this->indieDb->inClause('status', [
+                WebmentionOutgoingStatus::Pending,
+                WebmentionOutgoingStatus::Failed,
+            ]);
+
+            $registeredUrls = $this->indieDb->select(
+                table: 'webmentions_sent',
+                fields: ['target_url', 'status'],
+                where: "page_uuid = :uuid AND status IN ({$in}) AND updates < :updates",
+                bindings: ['uuid' => $pageUuid, 'updates' => $opt_maxRetries] + $statusBindings,
+            );
+
+            if (!$registeredUrls) {
+                FlowDebug::step('WebmentionHandler', $pageUuid, 'getPendingWebmentionTargets', 'info', 'No registered URLs');
+                return [];
+            }
+
+            $registeredUrlsArray = array_column($registeredUrls->toArray(), 'target_url');
+            FlowDebug::step('WebmentionHandler', $pageUuid, 'getPendingWebmentionTargets', 'info', 'Found registered URLs', $registeredUrlsArray);
+
+            return $registeredUrlsArray;
+        } catch (Exception $_e) {
+            return [];
+        }
+    }
+
+    /**
+     * Adds one URL as target to the outbox
+     *
+     * The URL is written and its status will be pending
+     * @param string $pageUuid the uuid->id() of the page
+     * @param string $pageUrl the full URL of the page
+     * @param string $targetUrl the full URL of the target
+     * @return void
+     */
+    public function addWebmentionTarget(string $pageUuid, string $pageUrl, string $targetUrl): void
+    {
+        FlowDebug::step('WebmentionHandler', $pageUuid, 'addWebmentionTarget', 'info', '', $targetUrl);
+
+        $uuid = $this->createUuid();
+        $this->indieDb->insert(
+            table: 'webmentions_sent',
+            values: [
+                'id' => $uuid,
+                'page_uuid' => $pageUuid,
+                'target_url' => $targetUrl,
+                'source_url' => $pageUrl,
+                'updates' => 0,
+                'status' => WebmentionOutgoingStatus::Pending->value,
+            ]
+        );
+    }
+
+    /**
+     * Updates a webmention target
+     *
+     * @param string $pageUuid
+     * @param string $targetUrl
+     * @param array $updates
+     * @return void
+     */
+    public function updateWebmentionTarget(string $pageUuid, string $targetUrl, array $updates): void
+    {
+        FlowDebug::step('outbox', $pageUuid, 'updateWebmentionTarget', 'info', '', [$targetUrl, $updates]);
+
+        $this->indieDb->update(
+            table: 'webmentions_sent',
+            values: $updates,
+            where: 'page_uuid = :pageUuid AND target_url = :targetUrl',
+            bindings: [
+                'pageUuid' => $pageUuid,
+                'targetUrl' => $targetUrl
+            ]
+        );
+    }
+
+    /**
+     * Updates a webmention target status
+     *
+     * Set a status, each change will automatically increase the update count
+     * @param string $pageUuid the uuid->id() of the page
+     * @param string $targetUrl the full URL of the target
+     * @param WebmentionOutgoingStatus $newStatus
+     * @return void
+     */
+    public function updateWebmentionTargetStatus(string $pageUuid, string $targetUrl, WebmentionOutgoingStatus $newStatus): void
+    {
+        FlowDebug::step('sendWebmentions', $pageUuid, 'updateWebmentionTargetStatus', 'info', '', [$pageUuid, $targetUrl, $newStatus]);
+
+        $this->indieDb->update(
+            table: 'webmentions_sent',
+            values: [
+                'status' => $newStatus->value,
+            ],
+            where: 'page_uuid = :pageUuid AND target_url = :targetUrl',
+            bindings: [
+                'pageUuid' => $pageUuid,
+                'targetUrl' => $targetUrl
+            ]
+        );
+    }
+
+    /**
+     * Get an array of all registered webmention target URLs for a single page
+     *
+     * @param string $pageUuid the uuid->id() of the page
+     * @return array
+     */
+    public function getRegisteredWebmentionTargets(string $pageUuid, ?WebmentionOutgoingStatus $statusFilter = null): array
+    {
+        try {
+            FlowDebug::step('sendWebmentions', $pageUuid, 'getRegisteredWebmentionTargets', 'info', '', $statusFilter);
+
+            $registeredUrls = $this->indieDb->select(
+                table: 'webmentions_sent',
+                fields: ['target_url', 'status'],
+                where: 'page_uuid = :uuid',
+                bindings: ['uuid' => $pageUuid]
+            );
+
+            if (!$registeredUrls) {
+                return [];
+            }
+
+            if (isset($statusFilter)) {
+                $registeredUrls = $registeredUrls->filterBy('status', $statusFilter->value);
+            }
+
+            $registeredUrlsArray = array_column($registeredUrls->toArray(), 'target_url');
+
+            return $registeredUrlsArray;
+        } catch (Exception $_e) {
+            return [];
+        }
+    }
+
+    /**
+     * Get a single webmentions by its id
+     *
+     * @param string $webmentionId the id of the webmention
+     * @return mixed
+     */
+    public function getIncomingWebmentionById(string $webmentionId): mixed
+    {
+        try {
+            FlowDebug::step('outbox', $webmentionId, 'getIncomingWebmentionById', 'info', '');
+
+            $webmentions = $this->indieDb->select(
+                table: 'webmentions_received',
+                fields: ['*'],
+                where: "id = :uuid",
+                bindings: ['uuid' => $webmentionId],
+            );
+
+            if (!$webmentions) {
+                FlowDebug::step('outbox', $webmentionId, 'getIncomingWebmentionById', 'info', 'Webmention not found');
+                return null;
+            }
+
+            return $webmentions->first();
+        } catch (Exception $_e) {
+            return null;
+        }
+    }
+
+    /**
+     * Gets all webmentions of a page
+     *
+     * @param string $pageUuid the uuid of the page
+     * @return Collection|null
+     */
+    public function getIncomingWebmentionsByPageUuid(string $pageUuid): Collection|null
+    {
+        try {
+            FlowDebug::step('outbox', $pageUuid, 'getIncomingWebmentionByPageUuid', 'info', '');
+
+            $webmentions = $this->indieDb->select(
+                table: 'webmentions_received',
+                fields: ['*'],
+                where: "page_uuid = :uuid",
+                bindings: ['uuid' => $pageUuid],
+            );
+
+            if (!$webmentions) {
+                FlowDebug::step('outbox', $pageUuid, 'getIncomingWebmentionByPageUuid', 'info', 'Webmention not found');
+                return null;
+            }
+
+            FlowDebug::step('outbox', $pageUuid, 'getIncomingWebmentionByPageUuid', 'info', 'Found webmentions', $webmentions->count());
+            return $webmentions;
+        } catch (Exception $_e) {
+            return null;
+        }
+    }
+
+    /**
+     * Gets all source urls of all webmentions of a page
+     *
+     * @param string $pageUuid the uuid of the page
+     * @return array
+     */
+    public function getIncomingWebmentionSourceUrlsByPageUuid(string $pageUuid): array
+    {
+        try {
+            FlowDebug::step('outbox', $pageUuid, 'getIncomingWebmentionSourceUrlsByPageUuid', 'info', '');
+
+            $webmentions = $this->indieDb->select(
+                table: 'webmentions_received',
+                fields: ['*'],
+                where: "page_uuid = :uuid",
+                bindings: ['uuid' => $pageUuid],
+            );
+
+            if (!$webmentions) {
+                FlowDebug::step('outbox', $pageUuid, 'getIncomingWebmentionSourceUrlsByPageUuid', 'info', 'Webmention not found');
+                return [];
+            }
+
+            $registeredUrlsArray = array_column($webmentions->toArray(), 'source_url');
+            FlowDebug::step('outbox', $pageUuid, 'getIncomingWebmentionSourceUrlsByPageUuid', 'info', 'Found URLs', $registeredUrlsArray);
+
+            return $registeredUrlsArray;
+        } catch (Exception $_e) {
+            return [];
+        }
+    }
+
+    /**
+     * Adds a received Webmention to the database
+     *
+     * Set a status (PENDING) will return the newly generated uuid of the webmention
+     * @param string $pageUuid the uuid->id() of the page
+     * @param string $pageUrl the full URL of the target
+     * @param string $sourceUrl the full URL of the source
+     * @return string|bool UUID of the webmention or false
+     */
+    public function addWebmentionSource(string $pageUuid, string $pageUrl, string $sourceUrl): string|bool
+    {
+        FlowDebug::step('receiveWebmentions', $pageUuid, 'outbox:addWebmentionSource', 'info', '', $sourceUrl);
+
+        $uuid = $this->createUuid();
+
+        $result = $this->indieDb->insert(
+            table: 'webmentions_received',
+            values: [
+                'id' => $uuid,
+                'page_uuid' => $pageUuid,
+                'target_url' => $pageUrl,
+                'source_url' => $sourceUrl,
+                'status' => WebmentionIncomingStatus::Pending->value
+            ]
+        );
+
+        if ($result === false) {
+            return false;
+        }
+
+        return $uuid;
+    }
+
+    /**
+     * Updates a webmention source
+     *
+     * @param string $webmentionId
+     * @param array $updates
+     * @return void
+     */
+    public function updateWebmentionSource(string $webmentionId, array $updates): void
+    {
+        FlowDebug::step('outbox', $webmentionId, 'updateWebmentionSource', 'info', '', [$webmentionId, $updates]);
+
+        $this->indieDb->update(
+            table: 'webmentions_received',
+            values: $updates,
+            where: 'id = :webmentionId',
+            bindings: [
+                'webmentionId' => $webmentionId
+            ]
+        );
+    }
+
+    /**
+     * Updates a webmention source status
+     *
+     * @param string $webmentionId
+     * @param WebmentionIncomingStatus $newStatus
+     * @return void
+     */
+    public function updateWebmentionSourceStatus(string $webmentionId, WebmentionIncomingStatus $newStatus): void
+    {
+        FlowDebug::step('outbox', $webmentionId, 'updateWebmentionSourceStatus', 'info', '', [$webmentionId, $newStatus]);
+
+        $this->indieDb->update(
+            table: 'webmentions_received',
+            values: [
+                'status' => $newStatus->value,
+            ],
+            where: 'id = :webmentionId',
+            bindings: [
+                'webmentionId' => $webmentionId
+            ]
+        );
     }
 
     /**
@@ -421,7 +736,7 @@ class WebmentionHandler
 
         // check if this webmention is already registered, if not create it
         // otherwise update it
-        $registeredWebmentions = $this->outbox->getIncomingWebmentionSourceUrlsByPageUuid($targetPage->uuid()->id());
+        $registeredWebmentions = $this->getIncomingWebmentionSourceUrlsByPageUuid($targetPage->uuid()->id());
         if (!in_array($urls['source'], $registeredWebmentions)) {
             FlowDebug::step('receiveWebmentions', '', 'receiveWebmention', 'info', 'creating new webmention');
             $result = $this->createEmptyWebmention($targetPage->uuid()->id(), $urls['target'], $urls['source']);
@@ -442,6 +757,32 @@ class WebmentionHandler
     }
 
     /**
+     * Deletes a single webmentions by its id
+     *
+     * @param string $webmentionId the id of the webmention
+     * @return bool
+     */
+    public function deleteIncomingWebmentionById(string $webmentionId): bool
+    {
+        try {
+            FlowDebug::step('outbox', $webmentionId, 'deleteIncomingWebmentionById', 'info', '');
+
+            $deleted = $this->indieDb->delete(
+                table: 'webmentions_received',
+                where: ['id' => $webmentionId]
+            );
+
+            if (!$deleted) {
+                FlowDebug::step('outbox', $webmentionId, 'deleteIncomingWebmentionById', 'error', 'Could not delete webmention');
+            }
+
+            return $deleted;
+        } catch (Exception $_e) {
+            return false;
+        }
+    }
+
+    /**
      * Creates an empty webmention which then can be processed
      *
      * @param string $pageUuid
@@ -453,7 +794,7 @@ class WebmentionHandler
     {
         try {
             FlowDebug::step('receiveWebmentions', '', 'createEmptyWebmention', 'info', 'Creating empty webmention');
-            $result = $this->outbox->addWebmentionSource($pageUuid, $targetUrl, $sourceUrl);
+            $result = $this->addWebmentionSource($pageUuid, $targetUrl, $sourceUrl);
 
             if ($result === false) {
                 FlowDebug::step('receiveWebmentions', '', 'createEmptyWebmention', 'error', 'Webmention not stored');
@@ -463,9 +804,7 @@ class WebmentionHandler
             // if  queue is enabled, do not process directly
             if ($this->options->get('queue.webmentions.incoming', false) === true) {
                 FlowDebug::step('receiveWebmentions', $result, 'createEmptyWebmention', 'ok', 'Queue enabled stopping');
-                // TODO hook?
             } else {
-                // TODO
                 $this->processIncomingWebmention($result);
             }
 
@@ -488,7 +827,7 @@ class WebmentionHandler
         try {
             FlowDebug::step('receiveWebmentions', '', 'updateExistingWebmention', 'info', 'Updating existing webmention');
 
-            $result = $this->outbox->getIncomingWebmentionsByPageUuid($pageUuid);
+            $result = $this->getIncomingWebmentionsByPageUuid($pageUuid);
             if (is_null($result)) {
                 FlowDebug::step('receiveWebmentions', '', 'updateExistingWebmention', 'error', 'No Webmentions found', [$pageUuid, $result]);
                 return false;
@@ -526,7 +865,7 @@ class WebmentionHandler
         try {
             FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'info', 'Processing single webmention');
 
-            $webmention = $this->outbox->getIncomingWebmentionById($webmentionId);
+            $webmention = $this->getIncomingWebmentionById($webmentionId);
             $currentStatus = $webmention->status();
 
             if (is_null($webmention)) {
@@ -551,14 +890,14 @@ class WebmentionHandler
             if ($response['code'] !== 200 && $currentStatus === WebmentionIncomingStatus::Pending->value) {
                 FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'warn', 'Source returned no content');
 
-                $this->outbox->updateWebmentionSourceStatus($webmentionId, WebmentionIncomingStatus::Failed);
+                $this->updateWebmentionSourceStatus($webmentionId, WebmentionIncomingStatus::Failed);
                 return;
             }
 
             if (!str_contains($response['html'], $webmention->target_url())) {
                 FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'warn', 'Source not include target url');
 
-                $this->outbox->updateWebmentionSourceStatus($webmentionId, WebmentionIncomingStatus::Failed);
+                $this->updateWebmentionSourceStatus($webmentionId, WebmentionIncomingStatus::Failed);
                 return;
             }
 
@@ -569,7 +908,7 @@ class WebmentionHandler
             if (is_null($wmData) && $currentStatus === WebmentionIncomingStatus::Pending->value) {
                 FlowDebug::step('receiveWebmentions', $webmentionId, 'processIncomingWebmention', 'warn', 'No microformats available');
 
-                $this->outbox->updateWebmentionSourceStatus($webmentionId, WebmentionIncomingStatus::Failed);
+                $this->updateWebmentionSourceStatus($webmentionId, WebmentionIncomingStatus::Failed);
                 return;
             }
 
@@ -590,7 +929,7 @@ class WebmentionHandler
             ];
 
             // this is fine, updating
-            $this->outbox->updateWebmentionSource(
+            $this->updateWebmentionSource(
                 webmentionId: $webmentionId,
                 updates: $updatedData
             );
@@ -692,13 +1031,13 @@ class WebmentionHandler
     {
         if ($this->options->get('webmentions.receive.delete', false) === true) {
             // always delete webmentions from db if source is gone
-            $this->outbox->deleteIncomingWebmentionById($webmention->id);
+            $this->deleteIncomingWebmentionById($webmention->id);
             return;
         }
 
         // delete if no data was processed until now
         if ($webmention->status == WebmentionIncomingStatus::Pending) {
-            $this->outbox->deleteIncomingWebmentionById($webmention->id);
+            $this->deleteIncomingWebmentionById($webmention->id);
             return;
         }
 
@@ -707,12 +1046,114 @@ class WebmentionHandler
             ? WebmentionIncomingStatus::PublishedDeleted
             : WebmentionIncomingStatus::Deleted;
 
-        $this->outbox->updateWebmentionSourceStatus($webmention->id, $newStatus);
+        $this->updateWebmentionSourceStatus($webmention->id, $newStatus);
 
         kirby()->trigger('indieConnector.webmention.deleted', [
             'targetUrl' => $webmention->target_url,
             'sourceUrl' => $webmention->source_url,
         ]);
+    }
+
+    /**
+     * Marks all webmentions matching the URL as blocked
+     *
+     * @param string $url the full URL
+     * @param string $direction incoming / outgoing
+     * @param bool $hostOnly only the host or the URL with path
+     * @return bool
+     */
+    public function markWebmentionAsBlocked(string $url, string $direction, bool $hostOnly): bool
+    {
+        try {
+            FlowDebug::step('outbox', $url, 'markWebmentionAsBlocked', 'info', '');
+            $table = $direction === 'incoming' ? 'webmentions_received' : 'webmentions_sent';
+            $urlField = $direction === 'incoming' ? 'source_url' : 'target_url';
+
+            if ($hostOnly) {
+                $base = Url::base($url);
+                if (empty($base)) {
+                    return false;
+                }
+
+                // LIKE-Wildcards escapen, '!' als Escape-Zeichen
+                $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $base);
+
+                $where = "({$urlField} = :base"
+                    . " OR {$urlField} LIKE :path ESCAPE '!'"
+                    . " OR {$urlField} LIKE :query ESCAPE '!'"
+                    . " OR {$urlField} LIKE :hash ESCAPE '!')";
+
+                $bindings = [
+                    'base'  => $base,
+                    'path'  => $escaped . '/%',
+                    'query' => $escaped . '?%',
+                    'hash'  => $escaped . '#%',
+                ];
+            } else {
+                $where    = "{$urlField} = :url";
+                $bindings = ['url' => $url];
+            }
+
+            return $this->indieDb->update(
+                table: $table,
+                values: ['blocked' => 1],
+                where: $where,
+                bindings: $bindings
+            );
+        } catch (Exception $_e) {
+            return false;
+        }
+    }
+
+    /**
+     * Marks all webmentions matching the URL as blocked
+     *
+     * @param string $url the full URL
+     * @param string $direction incoming / outgoing
+     * @param bool $hostOnly only the host or the URL with path
+     * @return bool
+     */
+    public function markWebmentionAsUnblocked(string $url, string $direction, bool $hostOnly): bool
+    {
+        try {
+            FlowDebug::step('outbox', $url, 'markWebmentionAsUnblocked', 'info', '');
+            $table = $direction === 'incoming' ? 'webmentions_received' : 'webmentions_sent';
+            $urlField = $direction === 'incoming' ? 'source_url' : 'target_url';
+
+            if ($hostOnly) {
+                $base = Url::base($url);
+                if (empty($base)) {
+                    return false;
+                }
+
+                // escape LIKE-Wildcards , '!' as Escape-char
+                $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $base);
+
+                $where = "({$urlField} = :base"
+                    . " OR {$urlField} LIKE :path ESCAPE '!'"
+                    . " OR {$urlField} LIKE :query ESCAPE '!'"
+                    . " OR {$urlField} LIKE :hash ESCAPE '!')";
+
+                $bindings = [
+                    'base'  => $base,
+                    'path'  => $escaped . '/%',
+                    'query' => $escaped . '?%',
+                    'hash'  => $escaped . '#%',
+                ];
+            } else {
+                $where    = "{$urlField} = :url";
+                $bindings = ['url' => $url];
+            }
+
+            return $this->indieDb->update(
+                table: $table,
+                values: ['blocked' => 0],
+                where: $where,
+                bindings: $bindings
+            );
+        } catch (Exception $_e) {
+            return false;
+        }
     }
 
     /**
@@ -911,5 +1352,19 @@ class WebmentionHandler
     protected function request(string $url, array $params): Remote
     {
         return Remote::request($url, $params);
+    }
+
+    /**
+     * Creates a UUID
+     *
+     * This is a wrapper for easier testing
+     * @return string UUID of the webmention or false
+     */
+    protected function createUuid(): string
+    {
+        $id = Uuid::generate();
+        FlowDebug::step('outbox', '', 'outbox:createUuid', 'info', 'created new uuid', $id);
+
+        return $id;
     }
 }
