@@ -174,8 +174,8 @@ return [
         $hostOnly: true or false
         */
 
-        $outbox = new Outbox();
-        $outbox->markWebmentionAsBlocked($url, $direction, $hostOnly);
+        $webmentionHandler = new WebmentionHandler();
+        $webmentionHandler->markWebmentionAsBlocked($url, $direction, $hostOnly);
     },
     'indieConnector.url.unblocked' => function (string $url, string $direction, string $hostOnly) {
         /*
@@ -184,7 +184,7 @@ return [
         $hostOnly: true or false
         */
 
-        $outbox = new Outbox();
-        $outbox->markWebmentionAsUnblocked($url, $direction, $hostOnly);
+        $webmentionHandler = new WebmentionHandler();
+        $webmentionHandler->markWebmentionAsUnblocked($url, $direction, $hostOnly);
     },
 ];
