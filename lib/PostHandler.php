@@ -5,6 +5,8 @@ namespace mauricerenck\IndieConnector;
 use Kirby\Cms\Page;
 use Kirby\Http\Remote;
 use Kirby\Content\Field;
+use Kirby\Uuid\Uuid;
+use Kirby\Toolkit\Collection;
 
 use Exception;
 
@@ -22,18 +24,18 @@ class PostHandler
 {
     protected OptionHandler $options;
     private PageHandler $pageHandler;
-    private Outbox $outbox;
+    private IndieConnectorDatabase $indieDb;
     protected UrlHandler $urlHandler;
 
     public function __construct(
-        ?PageHandler $pageHandler = null,
         ?OptionHandler $options = null,
-        ?Outbox $outbox = null,
+        ?IndieConnectorDatabase $indieDatabase = null,
+        ?PageHandler $pageHandler = null,
         ?UrlHandler $urlHandler = null,
     ) {
         $this->options = $options ?? new OptionHandler();
+        $this->indieDb = $indieDatabase ?? new IndieConnectorDatabase();
         $this->pageHandler = $pageHandler ?? new PageHandler();
-        $this->outbox = $outbox ?? new Outbox();
         $this->urlHandler = $urlHandler ?? new UrlHandler();
     }
 
@@ -83,6 +85,113 @@ class PostHandler
     }
 
     /**
+     * Adds a post to the outbox
+     *
+     * @param string $pageUuid the uuid->id() of the page
+     * @param string $postContent the text of the post
+     * @param string $postUrl the full URL of the post
+     * @param string $postService mastodon or bluesky
+     * @param PostOutgoingStatus $status
+     * @return void
+     */
+    public function addPost(string $pageUuid, string $externalId, string $postContent, string $postUrl, string $postService, PostOutgoingStatus $status): void
+    {
+        FlowDebug::step('outbox', $pageUuid, 'addPost', 'info', '', $postUrl);
+
+        $existingPost = null;
+        $existingPosts = $this->getPosts($pageUuid);
+        if (is_null($existingPosts) === false) {
+            $existingPost = $existingPosts->filterBy('post_service', $postService)->first();
+        }
+
+        FlowDebug::step('outbox', $pageUuid, 'addPost', 'info', '$existingPost', $existingPost);
+
+        if (is_null($existingPost) === false) {
+            $this->indieDb->update(
+                table: 'posts_sent',
+                values: [
+                    'external_id' => $externalId,
+                    'post_content' => $postContent,
+                    'post_url' => $postUrl,
+                    'status' => $status->value,
+                ],
+                where: 'id = :postId',
+                bindings: ['postId' => $existingPost->id]
+            );
+
+            return;
+        }
+
+        $uuid = $this->createUuid();
+        $this->indieDb->insert(
+            table: 'posts_sent',
+            values: [
+                'id' => $uuid,
+                'external_id' => $externalId,
+                'page_uuid' => $pageUuid,
+                'post_content' => $postContent,
+                'post_service' => $postService,
+                'post_url' => $postUrl,
+                'last_fetched' => 0,
+                'active' => true,
+                'status' => $status->value,
+            ]
+        );
+    }
+
+    /**
+     * Gets all posts
+     *
+     * @return ?Collection
+     */
+    public function getAllPosts(): ?Collection
+    {
+        try {
+            FlowDebug::step('posts', '', 'getAllPosts', 'info');
+
+            $posts = $this->indieDb->select(
+                table: 'posts_sent',
+                fields: ['*']
+            );
+
+            FlowDebug::step('outbox', '', 'getPosts', 'info', 'posts', $posts);
+            return $posts;
+        } catch (Exception $e) {
+            FlowDebug::step('outbox', '', 'getPosts', 'error', '', $e);
+            return null;
+        }
+    }
+
+    /**
+     * Gets all posts of a page
+     *
+     * @param string $pageUuid the uuid->id() of the page
+     * @return ?Collection
+     */
+    public function getPosts(string $pageUuid): ?Collection
+    {
+        try {
+            FlowDebug::step('posts', $pageUuid, 'getPosts', 'info');
+
+            $posts = $this->indieDb->select(
+                table: 'posts_sent',
+                fields: ['*'],
+                where: 'page_uuid = :pageUuid',
+                bindings: [
+                    'pageUuid' => $pageUuid
+                ]
+            );
+
+            FlowDebug::step('outbox', $pageUuid, 'getPosts', 'info', 'posts', $posts);
+            return $posts;
+        } catch (Exception $e) {
+            FlowDebug::step('outbox', $pageUuid, 'getPosts', 'error', '', $e);
+            return null;
+        }
+    }
+
+
+    /**
      * Creates posts for all configured services
      *
      * @param Page $page
@@ -109,7 +218,7 @@ class PostHandler
 
             if ($this->alreadySentToService($pageUuid, $service) === false) {
                 // update the outbox
-                $this->outbox->addPost(
+                $this->addPost(
                     pageUuid: $pageUuid,
                     postService: $service,
                     postContent: $postText,
@@ -198,7 +307,7 @@ class PostHandler
             return;
         }
 
-        $this->outbox->addPost(
+        $this->addPost(
             pageUuid: $page->uuid()->id(),
             externalId: $postData['id'],
             postContent: $postData['content'],
@@ -210,7 +319,18 @@ class PostHandler
 
     public function setPostActiveState(bool $activeState, string $postId): void
     {
-        $this->outbox->setPostActiveState($activeState, $postId);
+        try {
+            $this->indieDb->update(
+                table: "posts_sent",
+                values: [
+                    'active' => $activeState ? 1 : 0,
+                ],
+                where: 'id = :postId',
+                bindings: ['postId' => $postId]
+            );
+        } catch (Exception $e) {
+            FlowDebug::step('outbox', $postId, 'setPostActiveState', 'error', '', $e);
+        }
     }
 
     /**
@@ -258,7 +378,7 @@ class PostHandler
      */
     public function getScheduledPostData(Page $page, string $service): mixed
     {
-        $posts = $this->outbox->getPosts($page->uuid()->id());
+        $posts = $this->getPosts($page->uuid()->id());
         $post = $posts->filterBy('post_service', $service);
 
         if (!$post || $post->count() === 0) {
@@ -275,7 +395,7 @@ class PostHandler
      */
     public function getFilteredPosts(string $field, mixed $value): mixed
     {
-        $posts = $this->outbox->getAllPosts();
+        $posts = $this->getAllPosts();
         $results = $posts->filterBy($field, $value);
 
         if (!$results || $results->count() === 0) {
@@ -300,7 +420,7 @@ class PostHandler
             return;
         }
 
-        $this->outbox->addPost(
+        $this->addPost(
             pageUuid: $pageUuid,
             externalId: $postData['id'],
             postContent: $postData['text'],
@@ -320,7 +440,7 @@ class PostHandler
     public function alreadySentToService(string $pageUuid, string $service): bool
     {
 
-        $posts = $this->outbox->getPosts($pageUuid);
+        $posts = $this->getPosts($pageUuid);
 
         if (!$posts) {
             FlowDebug::step('posts', $pageUuid, 'alreadySentToTarget', 'info', 'no posts');
@@ -590,5 +710,19 @@ class PostHandler
     protected function request(string $url, array $params): Remote
     {
         return Remote::request($url, $params);
+    }
+
+    /**
+     * Creates a UUID
+     *
+     * This is a wrapper for easier testing
+     * @return string UUID of the webmention or false
+     */
+    protected function createUuid(): string
+    {
+        $id = Uuid::generate();
+        FlowDebug::step('outbox', '', 'outbox:createUuid', 'info', 'created new uuid', $id);
+
+        return $id;
     }
 }
