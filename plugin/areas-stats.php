@@ -29,8 +29,6 @@ return function () {
                         'summary' => [],
                         'targets' => [],
                         'sources' => [],
-                        'sent' => [],
-                        'itemsInQueue' => $itemsInQueue ?? 0, // FIXME
                         'stats' => $stats,
                     ];
 
@@ -54,9 +52,6 @@ return function () {
                         'component' => 'ic-responses-view',
                         'title' => 'Responses',
                         'props' => [
-                            'disabled' => false,
-                            'itemsInQueue' => $itemsInQueue ?? 0,
-                            'queuedItems' => [],
                             'responses' => [
                                 'limit' => option('mauricerenck.indieConnector.responses.limit', 10),
                                 'stats' => $stats,

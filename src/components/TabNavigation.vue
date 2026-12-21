@@ -8,8 +8,6 @@
 export default {
     props: {
         activeTab: String,
-        queuesDisabled: Boolean,
-        itemsInQueue: Number,
     },
 
     computed: {

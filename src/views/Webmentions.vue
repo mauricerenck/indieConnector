@@ -1,6 +1,6 @@
 <template>
     <k-panel-inside>
-        <TabNavigation activeTab="webmentions" :queuesDisabled="false" :itemsInQueue="2000" />
+        <TabNavigation activeTab="webmentions" />
 
         <div class="k-indieconnector-view">
             <k-stats :reports="this.reports" />
@@ -34,10 +34,6 @@ export default {
         summary: Object,
         targets: Object,
         sources: Object,
-        authors: Array,
-        sent: Array,
-        itemsInQueue: Number,
-        queuesDisabled: Boolean,
     },
     data() {
         return {

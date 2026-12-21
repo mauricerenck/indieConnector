@@ -1,6 +1,6 @@
 <template>
     <k-panel-inside>
-        <TabNavigation activeTab="responses" :queuesDisabled="false" :itemsInQueue="2000" />
+        <TabNavigation activeTab="responses" />
 
         <div class="k-indieconnector-view">
             <k-stats :reports="this.reports" />
@@ -12,9 +12,6 @@
 <script>
 export default {
     props: {
-        disabled: Boolean,
-        queuedItems: Object,
-        itemsInQueue: Number,
         responses: Object,
         posts: Object,
     },
