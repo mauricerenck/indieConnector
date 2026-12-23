@@ -14,10 +14,7 @@ Kirby::plugin('mauricerenck/indieConnector', [
     'hooks' => require_once __DIR__ . '/plugin/hooks.php',
     'areas' => require_once __DIR__ . '/plugin/areas.php',
     'fields' => require_once __DIR__ . '/plugin/fields.php',
-    'snippets' => [
-        'webmention-endpoint' => __DIR__ . '/snippets/webmention-endpoint.php',
-        'activitypub-wm' => __DIR__ . '/snippets/activitypub-webmention.php',
-    ],
+    'snippets' => require_once __DIR__ . '/plugin/snippets.php',
     'templates' => [
         'indie-post-response' => __DIR__ . '/templates/pages/response.php',
     ],

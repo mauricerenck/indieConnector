@@ -7,10 +7,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>IndieConnector</title>
 
+    <?php echo css(['/media/plugins/mauricerenck/indieConnector/indieConnector.css']); ?>
     <?php snippet('webmention-endpoint'); ?>
 </head>
 
-<body>
+<body class="indieConnector">
     <h1><?= $page->title() ?></h1>
 
     <div>
@@ -24,6 +25,10 @@
 
     <div>
         <pre><?= $page->icGetBlueskyUrl() ?></pre>
+    </div>
+
+    <div>
+        <?php snippet('ic/response/list'); ?>
     </div>
 
     <main>

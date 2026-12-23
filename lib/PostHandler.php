@@ -171,8 +171,6 @@ class PostHandler
     public function getPosts(string $pageUuid): ?Collection
     {
         try {
-            FlowDebug::step('posts', $pageUuid, 'getPosts', 'info');
-
             $posts = $this->indieDb->select(
                 table: 'posts_sent',
                 fields: ['*'],
@@ -182,7 +180,6 @@ class PostHandler
                 ]
             );
 
-            FlowDebug::step('outbox', $pageUuid, 'getPosts', 'info', 'posts', $posts);
             return $posts;
         } catch (Exception $e) {
             FlowDebug::step('outbox', $pageUuid, 'getPosts', 'error', '', $e);

@@ -1,0 +1,55 @@
+.indieConnector {
+    img {
+        border-radius: 5px;
+    }
+
+    .single-response.short {
+        display: grid;
+        grid-template-columns: auto 30px 1fr;
+        gap: 0.5em;
+
+        align-items: center;
+        margin-bottom: 0.5em;
+
+        img {
+            width: 30px;
+        }
+
+        a {
+            text-decoration: none;
+            color: lightslategray;
+        }
+    }
+
+    .single-response.detailed {
+        display: grid;
+        grid-template-columns: 80px 1fr;
+        grid-template-areas: 'avatar user action' 'avatar content content';
+        gap: 1em;
+        margin-bottom: 1em;
+        padding: 0.5em;
+        background-color: #efefef;
+        border-radius: 5px;
+
+        img {
+            grid-area: avatar;
+            width: 80px;
+        }
+
+        a {
+            text-decoration: none;
+            color: lightslategray;
+        }
+
+        .source {
+            font-size: large;
+        }
+        .author {
+            font-weight: bold;
+        }
+
+        .content {
+            grid-area: content;
+        }
+    }
+}
