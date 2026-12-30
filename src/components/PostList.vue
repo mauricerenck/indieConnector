@@ -13,6 +13,13 @@
             }"
             :index="false"
             :rows="postList"
+            :pagination="{
+                page: pagination.page,
+                limit: pagination.limit,
+                total: postEntries.length,
+                details: true,
+            }"
+            @paginate="pagination.page = $event.page"
             empty="No URLs registered. Go post something!"
         >
             <template #options="{ row }">
@@ -29,6 +36,14 @@ export default {
     props: {
         posts: Array,
         limit: Number,
+    },
+    data() {
+        return {
+            pagination: {
+                page: 1,
+                limit: 10,
+            },
+        }
     },
     methods: {
         printNumberValue,
@@ -92,7 +107,13 @@ export default {
         },
     },
     computed: {
+        index() {
+            return (this.pagination.page - 1) * this.pagination.limit + 1
+        },
         postList() {
+            return this.postEntries.slice(this.index - 1, this.pagination.limit * this.pagination.page)
+        },
+        postEntries() {
             return this.posts.map(post => {
                 return {
                     id: post.id,
