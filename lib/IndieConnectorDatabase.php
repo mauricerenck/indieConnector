@@ -275,7 +275,7 @@ class IndieConnectorDatabase
             $columns = implode(', ', $fields);
 
             $query = sprintf(
-                'SELECT %s FROM %s %s%s',
+                'SELECT %s FROM %s %s %s',
                 $columns,
                 $table,
                 $where !== '' ? 'WHERE ' . $where : '',
