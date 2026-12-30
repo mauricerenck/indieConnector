@@ -262,6 +262,30 @@ class ResponseCollector
     }
 
     /**
+     * Unblocks a user by its profile URL
+     *
+     * Activates all existing responses
+     * @param string $profileUrl
+     * @return bool
+     */
+    public function unblockProfile(string $profileUrl): bool
+    {
+        $blockResult = $this->indieDb->delete(
+            table: 'responses_blocked_profiles',
+            where: ['url' => $profileUrl],
+        );
+
+        $this->indieDb->update(
+            table: 'responses',
+            values: ['status' => PostIncomingStatus::Received->value],
+            where: 'source_profile_url = :profileUrl',
+            bindings: ['profileUrl' => $profileUrl]
+        );
+
+        return $blockResult;
+    }
+
+    /**
      * Fetches all responses for a post and stores them
      *
      * @param mixed $post

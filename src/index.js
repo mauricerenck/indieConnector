@@ -16,11 +16,16 @@ import NestedResponses from './components/NestedResponses.vue'
 
 import PostDrawer from './drawers/PostDrawer.vue'
 import PostManagementDrawer from './drawers/PostManagementDrawer.vue'
+import ManagementView from './views/Management.vue'
+import BlockedHostList from './components/BlockedHostList.vue'
+import BlockedProfileList from './components/BlockedProfileList.vue'
 
 panel.plugin('mauricerenck/indieConnector', {
     components: {
         'ic-webmention-view': WebmentionView,
         'ic-responses-view': ResponsesView,
+        'ic-management-view': ManagementView,
+
         'k-webmentions-queue-view': Queue,
         'k-webmentions-status-view': PluginStatus,
 
@@ -31,6 +36,9 @@ panel.plugin('mauricerenck/indieConnector', {
         WebmentionSummary: WebmentionSummary,
         Targets: Targets,
         Sources: Sources,
+
+        BlockedHostList,
+        BlockedProfileList,
 
         QueueList: QueueList,
 

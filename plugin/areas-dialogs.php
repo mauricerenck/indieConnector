@@ -207,6 +207,34 @@ return [
             return $responseCollector->blockProfile($profileUrl);
         },
     ],
+    'icUnblockProfile' => [
+        'load' => function () {
+            $profileUrl = kirby()->request()->query()->get('profileUrl');
+            return [
+                'component' => 'k-form-dialog',
+                'props' => [
+                    'size' => 'small',
+                    'text' => "Do you really want to unblock this user? New responses will be fetched, and all the users' responses will be unmuted.",
+                    'theme' => 'negative',
+                    'fields' => [
+                        'profileUrl' => [
+                            'type' => 'hidden',
+                        ],
+                    ],
+                    'value' => [
+                        'profileUrl' => $profileUrl,
+                    ],
+                ],
+
+            ];
+        },
+        'submit' => function () {
+            $profileUrl = get('profileUrl');
+            $responseCollector = new ResponseCollector();
+            return $responseCollector->unblockProfile($profileUrl);
+        },
+    ],
+
     'icFetchResponses' => [
         'load' => function () {
             return [

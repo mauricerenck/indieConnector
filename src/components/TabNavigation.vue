@@ -14,7 +14,8 @@ export default {
         tabList() {
             const tabs = [{ name: 'webmentions', label: 'Webmentions', link: '/indieconnector' }]
             tabs.push({ name: 'responses', label: 'Responses', link: '/indieconnector/responses' })
-            tabs.push({ name: 'status', label: 'Status', link: '/indieconnector/config' })
+            tabs.push({ name: 'manage', label: 'Management', link: '/indieconnector/manage' })
+            tabs.push({ name: 'status', label: 'Settings', link: '/indieconnector/config' })
 
             return tabs
         },

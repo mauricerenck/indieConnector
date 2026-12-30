@@ -515,4 +515,32 @@ class PanelHandler
 
         return $postList;
     }
+
+    public function getBlockedHosts(): array
+    {
+        $blockedUrls = $this->indieDb->select(
+            table: 'webmentions_blocked_urls',
+            fields: ['*'],
+        );
+
+        if ($blockedUrls === false) {
+            return [];
+        }
+
+        return $blockedUrls->toArray();
+    }
+
+    public function getBlockedProfiles(): array
+    {
+        $blockedProfiles = $this->indieDb->select(
+            table: 'responses_blocked_profiles',
+            fields: ['*'],
+        );
+
+        if ($blockedProfiles === false) {
+            return [];
+        }
+
+        return $blockedProfiles->toArray();
+    }
 }

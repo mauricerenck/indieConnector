@@ -298,13 +298,7 @@ class IndieConnectorDatabase
 
     public function delete(string $table, array $where): bool
     {
-        /*
-        EXAMPLE:
-        $this->db->delete('items', [
-            'name'    => 'foo',
-            'counter' => 5,
-        ]);
-        */
+
         try {
             if ($where === []) {
                 throw new InvalidArgumentException(

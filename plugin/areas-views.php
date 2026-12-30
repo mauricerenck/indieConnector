@@ -61,7 +61,23 @@ return function () {
                     ];
                 }
             ],
+            [
+                'pattern' => ['indieconnector/manage'],
+                'action' => function () {
+                    $panelHandler = new PanelHandler();
+                    $blockedHosts = $panelHandler->getBlockedHosts();
+                    $blockedProfiles = $panelHandler->getBlockedProfiles();
 
+                    return [
+                        'component' => 'ic-management-view',
+                        'title' => 'Management',
+                        'props' => [
+                            'blockedHosts' => $blockedHosts,
+                            'blockedProfiles' => $blockedProfiles,
+                        ],
+                    ];
+                }
+            ],
             [
                 'pattern' => ['indieconnector/status'],
                 'action' => function () {
