@@ -75,6 +75,10 @@ return [
         'pattern' => '(indieConnector|indieconnector)/webhook/webmentionio',
         'method' => 'POST',
         'action' => function () {
+            // we only use the source and target url from the webmention hook body
+            // this way we dont need a dedicated class and can use our own process
+            // this enables us to still be compatible with webmention io and strip away dependencies and overhead
+
             $request = kirby()->request();
             $data = $request->data();
 
@@ -82,36 +86,13 @@ return [
                 return new Response('No POST data found', 'text/plain', 400); // Not Acceptable
             }
 
-            $webmentionIo = new WebmentionIo();
-
-            if (!$webmentionIo->hasValidSecret($data)) {
+            $utils = new Utils();
+            if (!$utils->hasValidSecret($data['secret'])) {
                 return new Response('Authentication failed', 'text/plain', 401);
             }
 
-            $result = $webmentionIo->processIncomingWebmention($data);
-
-            if ($result instanceof Response) {
-                return $result;
-            }
-
-            $webmention = [
-                'type' => $webmentionIo->getWebmentionType($data),
-                'targetUrl' => $result['urls']['target'],
-                'sourceUrl' => $result['urls']['source'],
-                'title' => '',
-                'author' => $webmentionIo->getAuthor($data),
-                'content' => $webmentionIo->getContent($data),
-                'published' => $webmentionIo->getPubDate($data),
-            ];
-
-            $hookData = $webmentionIo->convertToHookData($webmention, $result['urls']);
-
-            kirby()->trigger('indieConnector.webmention.received', [
-                'webmention' => $hookData,
-                'targetPage' => $result['urls']['target'],
-            ]);
-
-            return new Response('Webmention received', 'text/plain', 202); // Accepted
+            $webmentionHandler = new WebmentionHandler();
+            return $webmentionHandler->receiveWebmention($data);
         },
     ],
     [
@@ -138,6 +119,8 @@ return [
         'pattern' => '(indieConnector|indieconnector)/cron/queue-responses',
         'method' => 'GET',
         'action' => function () {
+            // FIXME: Still needed?
+
             // get secret from query string
             $request = kirby()->request();
             $data = $request->data();
@@ -162,6 +145,8 @@ return [
         'pattern' => '(indieConnector|indieconnector)/cron/fetch-responses',
         'method' => 'GET',
         'action' => function () {
+            // FIXME: Still needed?
+            //
             // get secret from query string
             $request = kirby()->request();
             $data = $request->data();
@@ -197,18 +182,6 @@ return [
 
             $collector->markProcessed($processedIds);
 
-            return new Response('OK', 204);
-        },
-    ],
-    [
-        'pattern' => '(indieConnector|indieconnector)/mastodon/test',
-        'method' => 'GET',
-        'action' => function () {
-            $mastodon = new Mastodon();
-            $mastodon->fetchResponseByType('https://mastodon.online/@mauricerenck/117723286246688200', [], 'mention-of');
-            $mastodon->fetchResponseByType('https://mastodon.online/@mauricerenck/117723286246688200', [], 'in-reply-to');
-            $mastodon->fetchResponseByType('https://mastodon.online/@mauricerenck/117723286246688200', [], 'like-of');
-            $mastodon->fetchResponseByType('https://mastodon.online/@mauricerenck/117723286246688200', [], 'repost-of');
             return new Response('OK', 204);
         },
     ],
