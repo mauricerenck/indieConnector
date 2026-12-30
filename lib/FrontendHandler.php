@@ -2,9 +2,10 @@
 
 namespace mauricerenck\IndieConnector;
 
+use Kirby\Content\Content;
 use Kirby\Toolkit\Collection;
 use Kirby\Toolkit\Obj;
-use Kirby\Uuid\Uuid;
+use Kirby\Toolkit\Str;
 
 
 class FrontendHandler
@@ -77,5 +78,29 @@ class FrontendHandler
             'externalIds' => $externalIds,
             'responses' => new Collection($responseList)
         ];
+    }
+
+    public function getPostUrls(string $pageUuid): Collection
+    {
+        $services = [];
+        $posts = $this->postHandler->getPosts($pageUuid);
+        if (is_null($posts) || $posts->count() === 0) {
+            return new Collection($services);
+        }
+
+        $posts = $posts->filterBy('status', PostOutgoingStatus::Sent->value);
+        if ($posts->count() === 0) {
+            return new Collection($services);
+        }
+
+        foreach ($posts as $post) {
+            $postService = Str::slug($post->post_service());
+            $services[] = new Content([
+                'service' => $postService,
+                'url' => $post->post_url()
+            ]);
+        }
+
+        return new Collection($services);
     }
 }

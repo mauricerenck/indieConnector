@@ -4,16 +4,26 @@ namespace mauricerenck\IndieConnector;
 
 return [
     'icGetMastodonUrl' => function () {
-        // FIXME
-        $sender = new ExternalPostSender();
-        $data = $sender->getPostTargetUrlAndStatus('mastodon', $this);
-        return $data['url'];
+        $frontendHandler = new FrontendHandler();
+        $urls = $frontendHandler->getPostUrls($this->uuid()->id());
+
+        if ($urls->count() === 0) {
+            return null;
+        }
+
+        $service = $urls->findBy('service', 'mastodon');
+        return $service ? $service->url() : null;
     },
     'icGetBlueskyUrl' => function () {
-        // FIXME
-        $bluesky = new Bluesky();
-        $urls = $bluesky->getUrlsFromPage($this);
-        return $urls['http'];
+        $frontendHandler = new FrontendHandler();
+        $urls = $frontendHandler->getPostUrls($this->uuid()->id());
+
+        if ($urls->count() === 0) {
+            return null;
+        }
+
+        $service = $urls->findBy('service', 'bluesky');
+        return $service ? $service->url() : null;
     },
     'icGetResponses' => function () {
         $frontendHandler = new FrontendHandler();

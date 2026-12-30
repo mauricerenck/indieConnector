@@ -12,7 +12,7 @@
 </head>
 
 <body class="indieConnector">
-    <h1><?= $page->title() ?></h1>
+    <h1><?= $page->title() ?> (<?= $page->uuid()->id() ?>)</h1>
 
     <div>
         <?= $page->text()->kt() ?>

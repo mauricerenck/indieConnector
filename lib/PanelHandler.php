@@ -248,37 +248,6 @@ class PanelHandler
         }
     }
 
-
-    public function getPostTargetUrlAndStatus($target, $page)
-    {
-
-        if ($target === 'mastodon' && $page->mastodonStatusUrl()->isNotEmpty()) {
-            return ['url' => $page->mastodonStatusUrl()->value(), 'status' => 'success'];
-        }
-
-        if ($target === 'bluesky' && $page->blueskyStatusUrl()->isNotEmpty()) {
-            $bluesky = new Bluesky();
-            $bskUrl = $page->blueskyStatusUrl()->value();
-            $url = (str_starts_with('at://', $bskUrl)) ? $bluesky->getDidFromUrl($bskUrl) : $bskUrl;
-            return ['url' => $url, 'status' => 'success'];
-        }
-
-        return ['url' => null, 'status' => null];
-
-        $outbox = $this->readOutbox($page);
-
-        $posts = array_filter($outbox['posts'], function ($post) use ($target) {
-            return $post['target'] === $target;
-        });
-
-        if (!$posts) {
-            return ['url' => null, 'status' => null];
-        }
-
-        $firstEntry = reset($posts);
-        return ['url' => $firstEntry['url'], 'status' => $firstEntry['status']] ?? ['url' => null, 'status' => null];
-    }
-
     /**
      * Get all active services and enrich them with post data
      *
@@ -322,39 +291,6 @@ class PanelHandler
 
                 $services[] = $newService;
             }
-        }
-
-        return $services;
-
-        if (option('mauricerenck.indieConnector.mastodon.enabled', false)) {
-            $postData = $this->getPostTargetUrlAndStatus('mastodon', $page);
-
-            $services[] = [
-                'name' => 'mastodon',
-                'label' => 'Mastodon',
-                'icon' => 'mastodon',
-                'url' => $postData['url'],
-                'status' => $postData['status']
-            ];
-        }
-
-        if (option('mauricerenck.indieConnector.bluesky.enabled', false)) {
-            $postData = $this->getPostTargetUrlAndStatus('bluesky', $page);
-
-            if (!is_null($postData['url'])) {
-                $bluesky = new Bluesky();
-                $url = $bluesky->getUrlFromDid($postData['url']);
-            } else {
-                $url = null;
-            }
-
-            $services[] = [
-                'name' => 'bluesky',
-                'label' => 'Bluesky',
-                'icon' => 'bluesky',
-                'url' => $url,
-                'status' => $postData['status']
-            ];
         }
 
         return $services;
@@ -545,7 +481,7 @@ class PanelHandler
         }
 
         $postList = [];
-        foreach ($posts as $post) {
+        foreach ($posts->sortBy('sent_date', 'DESC') as $post) {
             $page = page('page://' . $post->page_uuid());
             $pageTitle = !is_null($page) ? $page->title()->value() : 'Unknown';
             $pagePanelUrl = !is_null($page) ? $page->panel()->url() : '#';
