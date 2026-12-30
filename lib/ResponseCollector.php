@@ -194,7 +194,8 @@ class ResponseCollector
             table: 'responses',
             fields: ['*'],
             where: 'post_id = :postId',
-            bindings: ['postId' => $postId]
+            bindings: ['postId' => $postId],
+            order: 'ORDER BY updated_at DESC'
         );
 
         return $responses !== false ? $responses->toArray() : [];
