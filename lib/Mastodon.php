@@ -489,6 +489,7 @@ class Mastodon
             $responseData[] = [
                 'responseType' => $type,
                 'responseSource' => 'mastodon',
+                'responseDate' => date('c', time()),
                 'sourceUrl' => $postUrl,
                 'sourceHandle' => $account['username'],
                 'sourceName' => $account['display_name'],
