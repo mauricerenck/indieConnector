@@ -84,6 +84,7 @@ export default {
 .k-indieconnector-view {
     .date-selection {
         margin: var(--spacing-12) 0;
+        width: 33%;
     }
 
     .wrapper {
