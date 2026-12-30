@@ -61,61 +61,7 @@ return function () {
                     ];
                 }
             ],
-            [
-                'pattern' => ['indieconnector/queue'],
-                'action' => function () {
-                    $panelHandler = new PanelHandler();
 
-                    return [
-                        'component' => 'k-webmentions-queue-view',
-                        'title' => 'Queue',
-                        'props' => [
-                            'disabled' => false,
-                            'itemsInQueue' => $itemsInQueue ?? 0,
-                            'queuedItems' => [],
-                            'responses' => [
-                                'enabled' => false,
-                                'limit' => option('mauricerenck.indieConnector.responses.limit', 10),
-                                'urls' => [
-                                    'total' => 0,
-                                    'due' => 0,
-                                    'mastodon' => 0,
-                                    'bluesky' => 0,
-                                ],
-                            ],
-                        ],
-                    ];
-
-
-                    $responseCollector = new ResponseCollector();
-                    $queueHandler = new QueueHandler();
-
-                    $queuedItems = $queueHandler->getQueuedItems(limit: 0, includeFailed: true);
-                    $itemsInQueue = $queuedItems->count();
-
-                    $urlCounts = $responseCollector->getPostUrlMetrics();
-
-                    return [
-                        'component' => 'k-webmentions-queue-view',
-                        'title' => 'Queue',
-                        'props' => [
-                            'disabled' => !$queueHandler->queueEnabled(),
-                            'itemsInQueue' => $itemsInQueue ?? 0,
-                            'queuedItems' => $queuedItems->toArray(),
-                            'responses' => [
-                                'enabled' => $responseCollector->isEnabled(),
-                                'limit' => option('mauricerenck.indieConnector.responses.limit', 10),
-                                'urls' => [
-                                    'total' => $urlCounts['total'],
-                                    'due' => $urlCounts['due'],
-                                    'mastodon' => $urlCounts['mastodon'],
-                                    'bluesky' => $urlCounts['bluesky'],
-                                ],
-                            ],
-                        ],
-                    ];
-                }
-            ],
             [
                 'pattern' => ['indieconnector/status'],
                 'action' => function () {

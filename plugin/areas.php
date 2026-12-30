@@ -5,13 +5,13 @@ namespace mauricerenck\IndieConnector;
 $panelButtons = include_once __DIR__ . '/areas-buttons.php';
 $panelDialogs = include_once __DIR__ . '/areas-dialogs.php';
 
-$panelStats = [];
+$panelViews = [];
 if (PluginOptions::get('panel.view.enabled', true) === true) {
-    $panelStats = include_once __DIR__ . '/areas-stats.php';
+    $panelViews = include_once __DIR__ . '/areas-views.php';
 }
 
 return [
-    'webmentions' => $panelStats,
+    'indieConnector' => $panelViews,
     'site' => [
         'buttons' => $panelButtons,
         'dialogs' => $panelDialogs,
