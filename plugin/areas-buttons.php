@@ -8,7 +8,7 @@ return [
             'icon' => 'share',
             'text' => 'Share',
             'theme' => 'green',
-            'dialog' => 'icShare/' . $page->uuid()->toString(),
+            'dialog' => 'icShare/' . $page->uuid()->id(),
         ];
     },
     'icWebmentions' => function ($page) {
@@ -16,7 +16,7 @@ return [
             'icon' => 'live',
             'text' => 'Webmentions',
             'theme' => 'green',
-            'dialog' => 'icSendWebmentions/' . $page->uuid()->toString(),
+            'dialog' => 'icSendWebmentions/' . $page->uuid()->id(),
         ];
     },
 ];

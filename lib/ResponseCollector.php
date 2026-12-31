@@ -143,7 +143,7 @@ class ResponseCollector
      * @param string $postId
      * @return array
      */
-    public function getMetricsForPost(string $service, string $postId): array
+    public function getMetricsForPost(string $service, ?string $postId): array
     {
         FlowDebug::step('ResponseCollector', $service, 'getMetricsForPost', 'info', 'postid', $postId);
         if (is_null($postId)) {

@@ -7,6 +7,7 @@ use Kirby\Http\Remote;
 use Kirby\Filesystem\F;
 use Kirby\Toolkit\V;
 use Kirby\Content\Field;
+use Throwable;
 
 class Mastodon
 {
@@ -31,6 +32,8 @@ class Mastodon
 
     public function getPost(?string $externalId = null, ?string $postUrl = null): mixed
     {
+        // FIXME try catch!
+        //
         FlowDebug::step('mastodon', '', 'getPost', 'info');
         if (!isset($externalId) && !isset($postUrl)) {
             FlowDebug::step('mastodon', '', 'getPost', 'warn', 'no params set');
@@ -91,17 +94,14 @@ class Mastodon
         $opt_instanceUrl = $this->options->get('mastodon.instanceUrl', false);
 
         if ($opt_enabled === false) {
-            FlowDebug::step('mastodon', '', 'opt_enabled', 'info', '$opt_enabled');
             return false;
         }
 
         if ($opt_token === false) {
-            FlowDebug::step('mastodon', '', 'opt_token', 'info', '$opt_token');
             throw new Exception('No Mastodon app password set');
         }
 
         if ($opt_instanceUrl === false) {
-            FlowDebug::step('mastodon', '', 'opt_instanceUrl', 'info', '$opt_instanceUrl');
             throw new Exception('No Mastodon Instance set');
         }
 
@@ -147,17 +147,22 @@ class Mastodon
                 'status' => 200,
                 'target' => 'mastodon'
             ];
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             FlowDebug::step('mastodon', '', 'send', 'error', '', [$e, $postText, $language, $images]);
             return false;
         }
     }
 
-    public function prepareAndUploadImages(Field $images): array
+    public function prepareAndUploadImages(?Field $images): array
     {
+
+        if (is_null($images)) {
+            return [];
+        }
+
         FlowDebug::step('mastodon', '', 'prepareAndUploadImages', 'info');
         $opt_resizeImages = $this->options->get('mastodon.resizeImages', 0);
-        $opt_altField = $this->options->get('mastodon.post.imagealtfield', 'alt');
+        $opt_altField = $this->options->get('post.imagealtfield', 'alt');
 
         $mediaIds = [];
         foreach ($images->toFiles()->limit(4) as $image) {
