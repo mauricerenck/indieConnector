@@ -144,7 +144,6 @@ class Bluesky
             ];
         } catch (Exception $e) {
             throw new Exception($e->getMessage());
-            return false;
         }
     }
 

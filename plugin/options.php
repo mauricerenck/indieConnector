@@ -12,9 +12,9 @@ return  [
             'collectResponses' => true,
         ],
         'bluesky' => [
-            'class' => mauricerenck\IndieConnector\Bluesky::class,
+            'class' => mauricerenck\IndieConnector\AtProto::class,
             'name' => 'bluesky',
-            'label' => 'Bluesky',
+            'label' => 'Bluesky (ATProto)',
             'icon' => 'bluesky',
             'maxTextLength' => 300,
             'collectResponses' => true,
